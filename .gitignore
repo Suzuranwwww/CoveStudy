@@ -1,0 +1,47 @@
+﻿# ============================================================================
+# CoveStudy Git 忽略规则（严格隔离本机运行环境与全部用户个人隐私数据）
+# ============================================================================
+
+# ---- Python / Node.js 运行环境与构建缓存 ----
+app/.venv/
+app/frontend/node_modules/
+app/frontend/dist/
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+.pytest_cache/
+app/.pytest_cache/
+.mypy_cache/
+
+# ---- 用户个人数据与隐私区（绝对不上传：含 SQLite 库 / API Key / 浏览器登录态 / 个人壁纸） ----
+# 注：仅保留 app/data/holidays/*.json 公共离线法定节假日数据供开箱即用
+app/data/*.db
+app/data/*.db-wal
+app/data/*.db-shm
+app/data/*.sqlite
+app/data/*.sqlite3
+app/data/*.log
+app/data/custom.css
+app/data/uploads/
+app/data/webview/
+app/data/edge_app_profile/
+app/data/models/
+app/data/transcripts/
+app/data/plugins/
+
+# ---- 本地环境变量与私密文件 ----
+.env
+.env.*
+*.local
+
+# ---- 本地基线快照、历史归档、内部交接草稿与外部 AI 平台目录 ----
+.workbuddy/
+.agents/
+docs/backups/
+docs/archive/
+docs/reviews/HANDOFF_*.md
+
+# ---- 操作系统垃圾文件 ----
+.DS_Store
+Thumbs.db
+desktop.ini

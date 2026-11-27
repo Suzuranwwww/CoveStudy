@@ -1,0 +1,190 @@
+/**
+ * AI 伴学工作台与学习复盘周报专属微动效与排版样式（copilot.css）。
+ *
+ * 严格遵循设计令牌皮肤规范：
+ * - 全部颜色、边框、阴影、圆角与焦点环均引用 `src/styles/themes.css` CSS 变量；
+ * - 零硬编码 HEX/RGB 色值，100% 适配晨光手账 / 极简白昼 / 静谧深空三套预设主题及自定义强调色。
+ */
+
+@keyframes copilotRevealUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes copilotDotBounce {
+  0%,
+  80%,
+  100% {
+    opacity: 0.32;
+    transform: scale(0.82);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.copilot-reveal {
+  animation: copilotRevealUp var(--duration-normal) var(--ease-out) both;
+}
+
+.copilot-thinking-dot {
+  animation: copilotDotBounce 1.25s ease-in-out infinite;
+}
+
+.copilot-thinking-dot:nth-child(2) {
+  animation-delay: 160ms;
+}
+
+.copilot-thinking-dot:nth-child(3) {
+  animation-delay: 320ms;
+}
+
+/* 温润焦点环：输入框与目标下拉选择器 */
+.copilot-focus-ring {
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+}
+
+.copilot-focus-ring:focus,
+.copilot-focus-ring:focus-within {
+  outline: none;
+  border-color: var(--accent-border) !important;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+/* 引导提问卡片轻量微抬升 */
+.copilot-starter-card {
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
+  transition:
+    transform var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.copilot-starter-card:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--accent-border);
+  background-color: color-mix(in srgb, var(--accent-soft) 36%, var(--bg-surface-elevated));
+  box-shadow: var(--shadow-sm);
+}
+
+/* AI 导师回复内的行内代码与围栏代码块排版 */
+.copilot-inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 0.1em 0.38em;
+  border-radius: var(--radius-xs);
+  background-color: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.copilot-code-block {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  line-height: 1.6;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  overflow-x: auto;
+  white-space: pre;
+}
+
+/* 周报三色诊断卡语义质感边界 */
+.copilot-review-card-positive {
+  background-color: color-mix(in srgb, var(--status-on-soft) 34%, var(--bg-surface));
+  border: 1px solid var(--status-on-border);
+  box-shadow: var(--shadow-xs);
+}
+
+.copilot-review-card-observe {
+  background-color: color-mix(in srgb, var(--status-off-soft) 34%, var(--bg-surface));
+  border: 1px solid var(--status-off-border);
+  box-shadow: var(--shadow-xs);
+}
+
+.copilot-review-card-action {
+  background-color: color-mix(in srgb, var(--accent-soft) 34%, var(--bg-surface));
+  border: 1px solid var(--accent-border);
+  box-shadow: var(--shadow-xs);
+}
+
+/* 桌面端双栏工作台高度自适应，确保输入框常驻可见、认知库独立顺滑滚动 */
+@media (min-width: 1024px) {
+  .copilot-workbench-grid {
+    height: max(540px, calc(100vh - var(--topbar-height) - var(--space-page) * 2 - 76px));
+  }
+
+  .copilot-workbench-grid-with-banner {
+    height: max(520px, calc(100vh - var(--topbar-height) - var(--space-page) * 2 - 140px));
+  }
+}
+
+/* 顶部专 Skill 专办换装胶囊与快捷指令提示条 */
+.copilot-skill-strip {
+  background-color: color-mix(in srgb, var(--bg-surface) 76%, var(--bg-surface-subtle));
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.copilot-skill-pill {
+  background-color: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.copilot-skill-pill:hover {
+  transform: translateY(-0.5px);
+  background-color: color-mix(in srgb, var(--accent-soft) 135%, var(--bg-surface));
+}
+
+.copilot-skill-detect-bar {
+  background-color: color-mix(in srgb, var(--accent-soft) 55%, var(--bg-surface));
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .copilot-reveal,
+  .copilot-thinking-dot {
+    animation: none;
+  }
+
+  .copilot-starter-card:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* 大字舒适模式排版舒展保护 */
+[data-font-scale='large'] .copilot-code-block {
+  font-size: 13.5px;
+  line-height: 1.65;
+  padding: 12px 14px;
+}
+
+[data-font-scale='large'] .copilot-starter-card {
+  line-height: 1.55;
+}

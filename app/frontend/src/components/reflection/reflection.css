@@ -1,0 +1,76 @@
+/**
+ * 收工小结、费曼验收与认知卡专属微动效样式（reflection.css）。
+ *
+ * 严格遵循设计令牌皮肤规范：
+ * - 全部颜色、边框、阴影与焦点环引用 `src/styles/themes.css` CSS 变量；
+ * - 零硬编码色值，自动适配晨光手账 / 极简白昼 / 静谧深空三套预设主题及自定义强调色。
+ */
+
+@keyframes reflectionPanelReveal {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes reflectionCardBloom {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.reflection-panel-enter {
+  animation: reflectionPanelReveal var(--duration-normal) var(--ease-out) both;
+}
+
+.reflection-card-bloom {
+  animation: reflectionCardBloom var(--duration-slow) var(--ease-out) both;
+}
+
+/* 温润输入焦点环，严守设计令牌 */
+.reflection-textarea {
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+}
+
+.reflection-textarea:focus {
+  outline: none;
+  border-color: var(--accent-border) !important;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+/* 核心认知卡表面轻质感 */
+.knowledge-card-surface {
+  background-color: color-mix(in srgb, var(--warm-wood-soft) 48%, var(--bg-surface));
+  border: 1px solid color-mix(in srgb, var(--warm-wood) 26%, var(--border-subtle));
+  box-shadow: var(--shadow-xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reflection-panel-enter,
+  .reflection-card-bloom {
+    animation: none;
+  }
+}
+
+/* 大字舒适模式复盘输入与认知卡舒展排版 */
+[data-font-scale='large'] .reflection-textarea {
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+[data-font-scale='large'] .knowledge-card-surface {
+  font-size: 14.5px;
+  line-height: 1.65;
+}

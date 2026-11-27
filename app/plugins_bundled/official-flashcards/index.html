@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>闪卡复盘 2.0</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部紧凑导航与实时仪表条 -->
+    <header class="top-bar">
+      <div class="view-tabs" role="tablist" aria-label="视图切换">
+        <button
+          type="button"
+          id="tab-study"
+          class="tab-btn is-active"
+          role="tab"
+          aria-selected="true"
+          data-view="study"
+        >
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3L2 8l10 5 10-5-10-5z" />
+            <path d="M2 13l10 5 10-5" />
+            <path d="M2 18l10 5 10-5" />
+          </svg>
+          <span>桌台背诵</span>
+          <span class="tab-count" id="tab-due-badge">0</span>
+        </button>
+
+        <button
+          type="button"
+          id="tab-library"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          data-view="library"
+        >
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="4" y="4" width="16" height="16" rx="2" />
+            <path d="M8 9h8" />
+            <path d="M8 13h8" />
+            <path d="M8 17h5" />
+          </svg>
+          <span>卡片库</span>
+          <span class="tab-count" id="tab-total-badge">0</span>
+        </button>
+
+        <button
+          type="button"
+          id="tab-studio"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          data-view="studio"
+        >
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3l2.4 5.2L20 10.5l-5.6 2.3L12 18l-2.4-5.2L4 10.5l5.6-2.3L12 3z" />
+            <path d="M19 16l.8 1.8L21.5 18.5l-1.7.7L19 21l-.8-1.8-1.7-.7 1.7-.7L19 16z" />
+          </svg>
+          <span>制卡工坊</span>
+          <span class="tab-count is-hidden" id="tab-draft-badge">0</span>
+        </button>
+      </div>
+
+      <div class="top-telemetry">
+        <div class="telemetry-pill" title="今日累计完成的翻面评分次数">
+          <span class="telemetry-label">今日已复习</span>
+          <strong class="telemetry-value" id="stat-reviewed-today">0</strong>
+        </div>
+
+        <div class="telemetry-pill telemetry-pill--mastery" title="全卡库已掌握比例">
+          <span class="telemetry-label">掌握</span>
+          <strong class="telemetry-value" id="stat-mastery-pct">0%</strong>
+          <span class="mini-progress-track" aria-hidden="true">
+            <span class="mini-progress-fill" id="stat-mastery-bar"></span>
+          </span>
+        </div>
+
+        <div class="telemetry-pill" id="stat-storage-pill" title="本 MOD 独立隔离存储空间占用（上限 2 MB）">
+          <span class="telemetry-label">存储</span>
+          <strong class="telemetry-value telemetry-value--mono" id="stat-storage-text">0.0 KB / 2 MB</strong>
+        </div>
+
+        <button type="button" id="btn-quick-new-card" class="btn btn-primary btn-sm">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14" />
+            <path d="M5 12h14" />
+          </svg>
+          <span>新建单卡</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 独立运行提示（仅非宿主独立预览时展示） -->
+    <div id="standalone-banner" class="notice-banner is-hidden" role="status">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 8v4" />
+        <path d="M12 16h.01" />
+      </svg>
+      <span id="standalone-banner-text">当前处于独立预览模式，数据仅暂存于页面内存；在宿主应用中打开即可持久化（2 MB 独立存储）、同步学习资料与使用 AI 拆卡。</span>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 主视图 1：游戏卡牌桌台背诵区（左侧卡组架 + 旁侧实体牌堆 + 右侧真 3D 卡牌） -->
+    <!-- ===================================================================== -->
+    <main id="view-study" class="tabletop-layout" aria-label="卡牌桌台背诵区">
+      <!-- 区域 A：左侧实体卡组架 -->
+      <aside class="deck-shelf" aria-label="实体卡组架">
+        <div class="shelf-header">
+          <div class="shelf-title-wrap">
+            <h2 class="shelf-title">卡组架</h2>
+            <span class="shelf-count" id="shelf-deck-count">1 组</span>
+          </div>
+          <button type="button" id="btn-new-deck-top" class="btn-ghost btn-ghost--accent" title="新建卡组（支持用 / 二级分类）">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
+            </svg>
+            <span>新建</span>
+          </button>
+        </div>
+
+        <div id="deck-shelf-list" class="deck-shelf-list" role="listbox" aria-label="选择卡组"></div>
+
+        <div class="shelf-footer">
+          <button type="button" id="btn-new-deck-bottom" class="btn btn-secondary btn-block btn-sm">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="5" width="14" height="14" rx="2" />
+              <path d="M7 9h6" />
+              <path d="M10 6v6" />
+              <path d="M17 8h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-1" />
+            </svg>
+            <span>新建分类卡组</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- 区域 B：中左紧邻卡组旁的实体待抽牌堆 -->
+      <section class="draw-pile-zone" aria-label="实体待抽牌堆">
+        <div class="pile-header">
+          <div class="pile-deck-name" id="pile-deck-title" title="当前选中卡组">全部卡组</div>
+          <div class="pile-scope-switch" id="pile-scope-group" role="group" aria-label="抽牌范围">
+            <button type="button" class="scope-btn is-active" data-scope="due">待复习</button>
+            <button type="button" class="scope-btn" data-scope="all">全部</button>
+          </div>
+        </div>
+
+        <div class="pile-mat">
+          <!-- 有牌时的层叠实体卡背堆 -->
+          <button
+            type="button"
+            id="draw-pile-btn"
+            class="draw-pile"
+            aria-label="点击牌堆顶牌抽取一张闪卡"
+          >
+            <span class="pile-layer pile-layer--4" aria-hidden="true"></span>
+            <span class="pile-layer pile-layer--3" aria-hidden="true"></span>
+            <span class="pile-layer pile-layer--2" aria-hidden="true"></span>
+            <span class="pile-layer pile-layer--1" aria-hidden="true"></span>
+            <span class="pile-top-card" id="draw-pile-top-card">
+              <span class="pile-card-frame" aria-hidden="true">
+                <span class="pile-corner pile-corner--tl"></span>
+                <span class="pile-corner pile-corner--br"></span>
+                <svg class="pile-emblem" viewBox="0 0 48 48" aria-hidden="true">
+                  <polygon points="24,6 40,24 24,42 8,24" />
+                  <polygon points="24,13 33,24 24,35 15,24" />
+                  <circle cx="24" cy="24" r="3" />
+                </svg>
+                <span class="pile-nameplate">
+                  <strong class="pile-count-num" id="draw-pile-count">余 0 张</strong>
+                  <span class="pile-action-hint" id="draw-pile-sub">点击抽牌 · Space</span>
+                </span>
+              </span>
+            </span>
+          </button>
+
+          <!-- 无牌时的桌面空槽 -->
+          <div id="draw-pile-empty" class="pile-empty-slot is-hidden">
+            <svg class="icon icon-lg" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 6L9 17l-5-5" />
+            </svg>
+            <span class="pile-empty-label" id="pile-empty-label">待抽牌堆已空</span>
+            <button type="button" id="btn-pile-switch-all" class="btn-ghost btn-ghost--accent is-hidden">切到全部卡片</button>
+            <button type="button" id="btn-pile-go-studio" class="btn-ghost">去制卡工坊</button>
+          </div>
+        </div>
+
+        <div class="pile-controls">
+          <div class="pile-ctrl-row">
+            <button type="button" id="btn-pile-shuffle" class="btn btn-secondary btn-xs" title="随机打乱当前待抽牌堆顺序">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M16 3h5v5" />
+                <path d="M4 20L21 3" />
+                <path d="M21 16v5h-5" />
+                <path d="M15 15l6 6" />
+                <path d="M4 4l5 5" />
+              </svg>
+              <span>洗牌</span>
+            </button>
+            <button type="button" id="btn-pile-next" class="btn btn-secondary btn-xs" title="跳过当前牌，抽下一张">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12h14" />
+                <path d="M13 5l7 7-7 7" />
+              </svg>
+              <span>换一张</span>
+            </button>
+          </div>
+          <div class="pile-mastery-meta" id="pile-mastery-summary">本组掌握 0 / 0 张</div>
+        </div>
+      </section>
+
+      <!-- 区域 C：右侧真 3D 翻面复习主舞台 -->
+      <section class="card-stage-zone" aria-label="3D 翻面复习桌台">
+        <div class="stage-topbar" id="stage-topbar">
+          <span class="stage-queue-status" id="stage-queue-status">选择左侧卡组并抽牌开始复习</span>
+          <div class="stage-topbar-actions" id="stage-topbar-actions">
+            <button type="button" id="btn-stage-edit" class="btn-ghost is-hidden" title="编辑当前卡片">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
+              </svg>
+              <span>编辑</span>
+            </button>
+            <button type="button" id="btn-stage-prev" class="btn-ghost is-hidden" title="上一张（左方向键）">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
+            </button>
+            <button type="button" id="btn-stage-next" class="btn-ghost is-hidden" title="下一张（右方向键）">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 18l6-6-6-6" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="stage-center">
+          <!-- 状态 1：待抽牌着陆槽（选好卡组，等待玩家点牌堆或按 Space 抽牌） -->
+          <div id="stage-ready-slot" class="stage-ready-slot is-hidden">
+            <div class="ready-card-outline">
+              <svg class="icon icon-xl" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="4" y="3" width="16" height="18" rx="3" />
+                <path d="M9 9h6" />
+                <path d="M9 13h4" />
+              </svg>
+              <h3 class="ready-title" id="stage-ready-title">牌堆已就绪</h3>
+              <p class="ready-desc" id="stage-ready-desc">
+                点击旁侧实体牌堆顶牌，或按 <kbd class="kbd">Space</kbd> 抽出一张闪卡滑上桌台。
+              </p>
+              <button type="button" id="btn-stage-draw" class="btn btn-primary">
+                <span>抽取顶牌开始背诵</span>
+                <kbd class="kbd">Space</kbd>
+              </button>
+            </div>
+          </div>
+
+          <!-- 状态 2：桌面在场真 3D 闪卡 -->
+          <div id="stage-active-wrap" class="stage-active-wrap is-hidden">
+            <div class="card-scene">
+              <article class="card-3d" id="card-3d" tabindex="0" aria-label="当前复习闪卡">
+                <!-- 正面 -->
+                <div class="card-face card-face--front" id="card-front-face">
+                  <div class="card-face-header">
+                    <div class="card-badges" id="card-front-badges"></div>
+                    <span class="srs-pill" id="card-srs-pill">新卡</span>
+                  </div>
+
+                  <div class="card-face-body">
+                    <div class="face-kicker" id="card-front-kicker">正面 · 回忆核心知识点</div>
+                    <div class="card-front-text" id="card-front-text"></div>
+
+                    <!-- 选择 / 完形填空卡选项区（仅 choice 卡型显示） -->
+                    <div id="card-choice-list" class="choice-list is-hidden" role="group" aria-label="选择题选项"></div>
+                    <div id="card-choice-verdict" class="choice-verdict is-hidden" role="status"></div>
+
+                    <!-- 可选助记提示展开条 -->
+                    <div id="card-hint-box" class="card-hint-box is-hidden">
+                      <span class="hint-tag">助记提示</span>
+                      <span id="card-hint-text"></span>
+                    </div>
+                  </div>
+
+                  <div class="card-face-footer">
+                    <button type="button" id="btn-toggle-hint" class="btn-ghost is-hidden" title="切换助记提示（快捷键 H）">
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M9 18h6" />
+                        <path d="M10 22h4" />
+                        <path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z" />
+                      </svg>
+                      <span id="btn-toggle-hint-label">助记提示</span>
+                      <kbd class="kbd">H</kbd>
+                    </button>
+
+                    <button type="button" id="btn-flip-to-back" class="btn btn-primary btn-flip">
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+                        <path d="M21 3v5h-5" />
+                        <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
+                        <path d="M3 21v-5h5" />
+                      </svg>
+                      <span>翻面查看解析</span>
+                      <kbd class="kbd">Space</kbd>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- 背面 -->
+                <div class="card-face card-face--back" id="card-back-face">
+                  <div class="card-face-header">
+                    <div class="card-badges" id="card-back-badges"></div>
+                    <button type="button" id="btn-flip-to-front" class="btn-ghost" title="翻回正面（Space）">
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+                        <path d="M21 3v5h-5" />
+                      </svg>
+                      <span>翻回正面</span>
+                    </button>
+                  </div>
+
+                  <div class="card-face-body card-face-body--back">
+                    <div class="face-kicker face-kicker--accent">背面 · 结论与精简解析</div>
+                    <div id="card-back-answer-banner" class="back-answer-banner is-hidden"></div>
+                    <div class="card-back-text" id="card-back-text"></div>
+                    <div id="card-back-hint-note" class="back-hint-note is-hidden"></div>
+                  </div>
+
+                  <div class="card-face-footer card-face-footer--back">
+                    <span class="back-schedule-tip">选择下方掌握度后，自动收牌并切下一张</span>
+                  </div>
+                </div>
+              </article>
+            </div>
+
+            <!-- 底部评分操作台 -->
+            <div class="rating-dock" id="rating-dock">
+              <div id="rating-pre-hint" class="shortcut-hint">
+                点击卡面或按 <kbd class="kbd">Space</kbd> 3D 翻面 · 选择题支持 <kbd class="kbd">A</kbd>-<kbd class="kbd">D</kbd> 作答 · 翻面后按 <kbd class="kbd">1</kbd> / <kbd class="kbd">2</kbd> / <kbd class="kbd">3</kbd> 评分
+              </div>
+
+              <div id="rating-buttons" class="rating-buttons is-hidden">
+                <button type="button" class="rate-btn rate-btn--again" data-rate="again">
+                  <div class="rate-top">
+                    <kbd class="kbd">1</kbd>
+                    <span class="rate-title">不认识</span>
+                  </div>
+                  <span class="rate-sub">2 张后重抽</span>
+                </button>
+
+                <button type="button" class="rate-btn rate-btn--hard" data-rate="hard">
+                  <div class="rate-top">
+                    <kbd class="kbd">2</kbd>
+                    <span class="rate-title">模糊</span>
+                  </div>
+                  <span class="rate-sub">+1 天复习</span>
+                </button>
+
+                <button type="button" class="rate-btn rate-btn--good" data-rate="good">
+                  <div class="rate-top">
+                    <kbd class="kbd">3</kbd>
+                    <span class="rate-title">已掌握</span>
+                  </div>
+                  <span class="rate-sub" id="rate-good-hint">+1 天复习</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 状态 3：空态 / 当前卡组今日已清空 -->
+          <div id="stage-empty-state" class="empty-card is-hidden">
+            <div class="empty-icon-wrap" id="stage-empty-icon">
+              <svg class="icon icon-lg" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3L2 8l10 5 10-5-10-5z" />
+                <path d="M2 13l10 5 10-5" />
+                <path d="M2 18l10 5 10-5" />
+              </svg>
+            </div>
+            <h3 class="empty-title" id="stage-empty-title">还没有闪卡</h3>
+            <p class="empty-desc" id="stage-empty-desc">
+              前往「制卡工坊」可 0 Token 复制长讲义给免费 AI 拆卡、一键同步学习资料，或手动新建问答与四选一闪卡。
+            </p>
+            <div class="empty-actions">
+              <button type="button" id="btn-empty-show-all" class="btn btn-primary is-hidden">重温本组全部卡片</button>
+              <button type="button" id="btn-empty-go-forge" class="btn btn-primary">去制卡工坊拆卡</button>
+              <button type="button" id="btn-empty-go-sync" class="btn btn-secondary">智能同步学习资料</button>
+              <button type="button" id="btn-empty-new-card" class="btn btn-secondary">手动新建单卡</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- 主视图 2：卡片库管理（按卡组 / 卡型 / 来源 / 关键词检索、跨卡组移动与导出） -->
+    <!-- ===================================================================== -->
+    <section id="view-library" class="library-view is-hidden" aria-label="闪卡卡片库">
+      <div class="filter-bar">
+        <select id="lib-deck-filter" class="select-input" aria-label="按卡组筛选">
+          <option value="__all__">全部卡组</option>
+        </select>
+
+        <div class="filter-group" id="lib-type-group" role="group" aria-label="按卡型筛选">
+          <button type="button" class="chip is-active" data-card-type="all">全部卡型</button>
+          <button type="button" class="chip" data-card-type="qa">问答卡</button>
+          <button type="button" class="chip" data-card-type="choice">选择题</button>
+        </div>
+
+        <div class="filter-divider" aria-hidden="true"></div>
+
+        <div class="filter-group" id="lib-source-group" role="group" aria-label="按来源筛选">
+          <button type="button" class="chip is-active" data-source="all">全部来源</button>
+          <button type="button" class="chip" data-source="reflection">认知卡</button>
+          <button type="button" class="chip" data-source="note">学习笔记</button>
+          <button type="button" class="chip" data-source="import">外链导入</button>
+          <button type="button" class="chip" data-source="ai">API 拆卡</button>
+          <button type="button" class="chip" data-source="custom">自建</button>
+        </div>
+
+        <div class="filter-controls">
+          <div class="search-wrap">
+            <svg class="icon search-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20l-3.5-3.5" />
+            </svg>
+            <input
+              type="search"
+              id="lib-search"
+              class="text-input search-input"
+              placeholder="搜索问题、答案、选项或标签…"
+              autocomplete="off"
+            />
+          </div>
+          <button type="button" id="btn-lib-export-json" class="btn btn-secondary btn-xs" title="将当前筛选结果复制为标准 JSON 卡包">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2" />
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+            </svg>
+            <span>复制 JSON</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="library-header">
+        <span class="library-summary" id="library-summary">共 0 张卡片</span>
+        <span class="library-tip">支持直接切换归属卡组、编辑卡面与选项、重置排期或删除</span>
+      </div>
+
+      <div id="library-list" class="library-list"></div>
+
+      <div id="library-empty" class="empty-card is-hidden">
+        <div class="empty-icon-wrap">
+          <svg class="icon icon-lg" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="4" y="4" width="16" height="16" rx="2" />
+            <path d="M8 9h8" />
+            <path d="M8 13h8" />
+            <path d="M8 17h5" />
+          </svg>
+        </div>
+        <h3 class="empty-title">当前筛选条件下暂无闪卡</h3>
+        <p class="empty-desc">尝试切换卡组、卡型或清空搜索词，也可以前往「制卡工坊」批量生成短卡。</p>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- 主视图 3：制卡工坊（防塞长文分流 + 0 Token 外链制卡 + 本机 API 拆卡 + 手动单卡） -->
+    <!-- ===================================================================== -->
+    <section id="view-studio" class="studio-view is-hidden" aria-label="制卡工坊">
+      <div class="studio-banner">
+        <div class="studio-banner-text">
+          <strong>最小信息原则制卡工坊</strong>
+          <span>每张卡只考 1 个最小独立知识点；180 字内短内容直收，长讲义优先 0 Token 复制给免费 AI 拆解，或经宿主确认调用本机 API 一键拆卡。</span>
+        </div>
+
+        <div class="studio-subtabs" role="tablist" aria-label="制卡通道">
+          <button type="button" id="subtab-forge" class="subtab-btn is-active" data-subtab="forge">
+            <span>0 Token / API 拆卡</span>
+          </button>
+          <button type="button" id="subtab-sync" class="subtab-btn" data-subtab="sync">
+            <span>智能同步资料</span>
+            <span class="tab-count is-hidden" id="sync-triage-badge">0</span>
+          </button>
+          <button type="button" id="subtab-manual" class="subtab-btn" data-subtab="manual">
+            <span>手动新建单卡</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 工坊面板 A：双通道拆卡（通道 A 0 Token 外链制卡 + 通道 B 内置 API 一键拆卡） -->
+      <div id="studio-panel-forge" class="studio-panel">
+        <div class="forge-config-bar">
+          <div class="config-field">
+            <label for="forge-deck-select" class="field-label">目标卡组</label>
+            <div class="inline-select-row">
+              <select id="forge-deck-select" class="select-input select-input--full"></select>
+              <button type="button" id="btn-forge-new-deck" class="btn btn-secondary btn-xs" title="新建卡组">+ 新建</button>
+            </div>
+          </div>
+
+          <div class="config-field">
+            <label for="forge-goal-select" class="field-label">关联学习目标（API 拆卡可注入专 Skill）</label>
+            <select id="forge-goal-select" class="select-input select-input--full">
+              <option value="">不关联目标</option>
+            </select>
+          </div>
+
+          <div class="config-field config-field--compact">
+            <label for="forge-style-select" class="field-label">题型偏好</label>
+            <select id="forge-style-select" class="select-input select-input--full">
+              <option value="mixed">混合（问答 + 四选一）</option>
+              <option value="qa">纯问答卡</option>
+              <option value="choice">纯四选一选择题</option>
+            </select>
+          </div>
+
+          <div class="config-field config-field--narrow">
+            <label for="forge-max-cards" class="field-label">建议张数</label>
+            <input type="number" id="forge-max-cards" class="text-input text-input--sm" min="3" max="30" value="12" />
+          </div>
+        </div>
+
+        <div class="forge-grid">
+          <!-- 左列：素材输入与双通道触发 -->
+          <div class="studio-card">
+            <div class="studio-card-head">
+              <div>
+                <h3 class="studio-card-title">1. 粘贴待拆讲义或笔记原文</h3>
+                <p class="studio-card-sub">支持课程总结、公式笔记、错题集、英语词汇表（也可从「智能同步资料」一键带入长文）</p>
+              </div>
+              <div class="head-right-meta">
+                <span class="field-counter" id="forge-source-counter">0 / 10000 字</span>
+                <button type="button" id="btn-forge-clear-source" class="btn-ghost">清空</button>
+              </div>
+            </div>
+
+            <textarea
+              id="forge-source-text"
+              class="textarea-input forge-textarea"
+              rows="8"
+              maxlength="10000"
+              placeholder="把整节课总结、PDF 章节讲义或复习笔记粘贴到这里（建议 10 ~ 10000 字）…"
+            ></textarea>
+
+            <div class="channel-grid">
+              <!-- 通道 A：0 Token 强推 -->
+              <div class="channel-box channel-box--free">
+                <div class="channel-head">
+                  <span class="badge badge--mastered">通道 A · 0 Token 强推</span>
+                  <span class="channel-note">适用 WorkBuddy / Trae / 网页免费 AI</span>
+                </div>
+                <p class="channel-desc">
+                  一键复制包含「最小信息原则 + 标准 JSON 模板 + 原文」的完整提示词，发给任意免费外部 AI 后粘贴回复到右侧即可。
+                </p>
+                <button type="button" id="btn-copy-prompt" class="btn btn-primary btn-block">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                  <span>一键复制制卡提示词（0 Token）</span>
+                </button>
+              </div>
+
+              <!-- 通道 B：软件内 API 一键拆卡 -->
+              <div class="channel-box channel-box--api">
+                <div class="channel-head">
+                  <span class="badge badge--reflection">通道 B · 本机 API</span>
+                  <span class="channel-note">宿主弹窗明示确认后才消耗 Token</span>
+                </div>
+                <p class="channel-desc">
+                  直接由软件已配大模型提炼原子短卡并直达下方预览列表，随时可勾选删改后再入库。
+                </p>
+                <button type="button" id="btn-api-generate" class="btn btn-secondary btn-block">
+                  <svg class="icon" id="icon-api-generate" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 3l2.4 5.2L20 10.5l-5.6 2.3L12 18l-2.4-5.2L4 10.5l5.6-2.3L12 3z" />
+                  </svg>
+                  <span id="btn-api-generate-label">用本机已配 API 一键拆卡</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="forge-api-status" class="inline-feedback is-hidden" role="status"></div>
+          </div>
+
+          <!-- 右列：外部 AI 回复粘贴回填 / 卡包上传 -->
+          <div class="studio-card">
+            <div class="studio-card-head">
+              <div>
+                <h3 class="studio-card-title">2. 粘贴外部 AI 回复或导入卡包文件</h3>
+                <p class="studio-card-sub">容错解析纯 JSON、带代码块或闲聊的回复、导出卡包，以及极简 Q: / A: 文本行</p>
+              </div>
+              <button type="button" id="btn-clear-import" class="btn-ghost">清空</button>
+            </div>
+
+            <textarea
+              id="forge-import-text"
+              class="textarea-input forge-textarea"
+              rows="10"
+              placeholder='粘贴外部 AI 返回的内容，例如：&#10;{"cards":[{"type":"qa","front":"基期量核心公式？","back":"现期量 / (1 + r)","hint":"除以 1+r","tag":"资料分析"}]}&#10;&#10;或极简文本：&#10;Q: 边际效应递增的前提？&#10;A: 要素尚未达到最优配置比例前。'
+            ></textarea>
+
+            <div class="import-actions-row">
+              <button type="button" id="btn-parse-import" class="btn btn-primary">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M9 11l3 3L22 4" />
+                  <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                </svg>
+                <span>智能解析并预览</span>
+              </button>
+
+              <label class="btn btn-secondary file-upload-btn">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+                <span>上传 .json / .txt 卡包</span>
+                <input type="file" id="input-pack-file" accept=".json,.txt,application/json,text/plain" class="visually-hidden" />
+              </label>
+            </div>
+
+            <div id="forge-import-feedback" class="inline-feedback is-hidden" role="status"></div>
+          </div>
+        </div>
+
+        <!-- 统一待入库预览勾选编辑区（通道 A 与通道 B 共用） -->
+        <div id="forge-preview-section" class="preview-section is-hidden">
+          <div class="preview-header">
+            <div>
+              <h3 class="studio-card-title">3. 待入库原子短卡预览（可逐张编辑、勾选或剔除）</h3>
+              <p class="studio-card-sub" id="forge-preview-summary">已勾选 0 / 共 0 张</p>
+            </div>
+            <div class="preview-head-actions">
+              <button type="button" id="btn-preview-select-all" class="btn-ghost">全选</button>
+              <button type="button" id="btn-preview-deselect-all" class="btn-ghost">全不选</button>
+              <button type="button" id="btn-preview-clear" class="btn-ghost btn-ghost--danger">清空预览</button>
+              <button type="button" id="btn-commit-drafts" class="btn btn-primary">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20 6L9 17l-5-5" />
+                </svg>
+                <span id="btn-commit-drafts-label">存入目标卡组</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="forge-preview-list" class="preview-list"></div>
+        </div>
+      </div>
+
+      <!-- 工坊面板 B：智能同步本地认知卡与学习舱笔记（<= 180 字直收，> 180 字长文防塞分流） -->
+      <div id="studio-panel-sync" class="studio-panel is-hidden">
+        <div class="sync-toolbar">
+          <div class="sync-toolbar-left">
+            <button type="button" id="btn-fetch-host-materials" class="btn btn-primary">
+              <svg class="icon" id="icon-sync-fetch" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                <path d="M16 16h5v5" />
+              </svg>
+              <span id="btn-fetch-materials-label">拉取本地认知卡与学习舱笔记</span>
+            </button>
+            <button type="button" id="btn-sync-clear-all" class="btn btn-secondary btn-sm is-hidden" title="清空本次拉取的待处理列表（不会删除原始学习资料）">
+              <span>清空列表</span>
+            </button>
+            <button type="button" id="btn-sync-restore-ignored" class="btn-ghost is-hidden" title="恢复此前从待处理列表移除的素材">
+              <span id="btn-sync-restore-label">恢复已移除 (0)</span>
+            </button>
+            <span class="sync-summary-text" id="sync-last-summary">尚未拉取本次素材，点击按钮自动按字数分流（≤ 180 字直收 / > 180 字引导拆卡）</span>
+          </div>
+
+          <div class="sync-toolbar-right">
+            <label for="sync-deck-select" class="field-label">直收目标卡组</label>
+            <select id="sync-deck-select" class="select-input"></select>
+          </div>
+        </div>
+
+        <div class="triage-grid">
+          <!-- 左栏：短卡直收区（<= 180 字） -->
+          <div class="studio-card triage-col">
+            <div class="studio-card-head">
+              <div>
+                <h3 class="studio-card-title">
+                  <span>短卡直收区</span>
+                  <span class="badge badge--mastered" id="sync-short-count">0 条</span>
+                </h3>
+                <p class="studio-card-sub">内容 ≤ 180 字，篇幅精炼，勾选即可 0 Token 直接收入选定卡组</p>
+              </div>
+              <div class="triage-head-actions">
+                <button type="button" id="btn-sync-select-short" class="btn-ghost">全选未入库</button>
+                <button type="button" id="btn-sync-commit-short" class="btn btn-primary btn-xs" disabled>收入已选</button>
+              </div>
+            </div>
+
+            <div id="sync-short-list" class="triage-list"></div>
+          </div>
+
+          <!-- 右栏：长讲义待拆区（> 180 字） -->
+          <div class="studio-card triage-col">
+            <div class="studio-card-head">
+              <div>
+                <h3 class="studio-card-title">
+                  <span>长讲义待拆区</span>
+                  <span class="badge badge--due" id="sync-long-count">0 条</span>
+                </h3>
+                <p class="studio-card-sub">内容 > 180 字（整节课总结 / 长笔记），不建议整篇塞进 1 张卡，请一键拆成多张短卡</p>
+              </div>
+            </div>
+
+            <div id="sync-long-list" class="triage-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 工坊面板 C：通道 C 手动新建单卡（原生支持问答卡 / 四选一选择题） -->
+      <div id="studio-panel-manual" class="studio-panel is-hidden">
+        <div class="studio-card manual-card-wrap">
+          <div class="studio-card-head">
+            <div>
+              <h3 class="studio-card-title">手动新建单张原子闪卡</h3>
+              <p class="studio-card-sub">自由切换「问答卡」或「选择 / 完形填空卡」，精准打磨高频考点</p>
+            </div>
+
+            <div class="card-type-switch" id="manual-type-switch" role="group" aria-label="选择卡型">
+              <button type="button" class="scope-btn is-active" data-card-type="qa">问答卡</button>
+              <button type="button" class="scope-btn" data-card-type="choice">选择 / 填空卡</button>
+            </div>
+          </div>
+
+          <div class="manual-form">
+            <div class="field-row">
+              <div class="field-group">
+                <label for="manual-deck" class="field-label">归属卡组</label>
+                <select id="manual-deck" class="select-input select-input--full"></select>
+              </div>
+              <div class="field-group">
+                <label for="manual-goal" class="field-label">关联学习目标（可选）</label>
+                <select id="manual-goal" class="select-input select-input--full">
+                  <option value="">不关联目标</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <div class="field-label-row">
+                <label for="manual-front" class="field-label" id="manual-front-label">正面问题（建议 ≤ 60 字，只考 1 个点）</label>
+                <span class="field-counter" id="manual-counter-front">0 / 400</span>
+              </div>
+              <textarea
+                id="manual-front"
+                class="textarea-input"
+                rows="3"
+                maxlength="400"
+                placeholder="例如：已知现期量 A 和增长率 r，基期量公式是什么？"
+              ></textarea>
+            </div>
+
+            <!-- 选择题专属 2~4 选项输入区 -->
+            <div id="manual-choice-fields" class="choice-editor is-hidden">
+              <div class="field-label-row">
+                <span class="field-label">选项与正确答案（至少填写 A、B 两项，最多 4 项）</span>
+                <span class="field-counter">点选左侧圆点设为正确答案</span>
+              </div>
+              <div class="choice-inputs-grid">
+                <label class="choice-input-row">
+                  <input type="radio" name="manual-answer-idx" value="0" checked />
+                  <span class="choice-key-badge">A</span>
+                  <input type="text" id="manual-opt-0" class="text-input" maxlength="120" placeholder="选项 A（必填）" />
+                </label>
+                <label class="choice-input-row">
+                  <input type="radio" name="manual-answer-idx" value="1" />
+                  <span class="choice-key-badge">B</span>
+                  <input type="text" id="manual-opt-1" class="text-input" maxlength="120" placeholder="选项 B（必填）" />
+                </label>
+                <label class="choice-input-row">
+                  <input type="radio" name="manual-answer-idx" value="2" />
+                  <span class="choice-key-badge">C</span>
+                  <input type="text" id="manual-opt-2" class="text-input" maxlength="120" placeholder="选项 C（可选）" />
+                </label>
+                <label class="choice-input-row">
+                  <input type="radio" name="manual-answer-idx" value="3" />
+                  <span class="choice-key-badge">D</span>
+                  <input type="text" id="manual-opt-3" class="text-input" maxlength="120" placeholder="选项 D（可选）" />
+                </label>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <div class="field-label-row">
+                <label for="manual-back" class="field-label">背面答案与精简解析（建议 ≤ 120 字）</label>
+                <span class="field-counter" id="manual-counter-back">0 / 1200</span>
+              </div>
+              <textarea
+                id="manual-back"
+                class="textarea-input"
+                rows="4"
+                maxlength="1200"
+                placeholder="直给结论、核心公式或秒杀解析要点…"
+              ></textarea>
+            </div>
+
+            <div class="field-row">
+              <div class="field-group">
+                <label for="manual-hint" class="field-label">助记线索（可选，正面可按 H 偷看）</label>
+                <input type="text" id="manual-hint" class="text-input" maxlength="120" placeholder="例如：现期除以 (1+r)" />
+              </div>
+              <div class="field-group">
+                <label for="manual-tags" class="field-label">标签（逗号分隔，可选）</label>
+                <input type="text" id="manual-tags" class="text-input" maxlength="120" placeholder="例如：核心公式, 易错点" />
+              </div>
+            </div>
+
+            <div id="manual-error" class="form-error is-hidden" role="alert"></div>
+
+            <div class="manual-footer">
+              <button type="button" id="btn-manual-reset" class="btn btn-secondary">清空表单</button>
+              <button type="button" id="btn-manual-save" class="btn btn-primary">保存到目标卡组</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 弹窗 1：快捷新建 / 编辑闪卡（支持问答卡与四选一卡型 + 跨卡组归类） -->
+  <!-- ===================================================================== -->
+  <div id="card-modal-backdrop" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="card-modal-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <div class="modal-head-left">
+          <h2 id="card-modal-title" class="modal-title">新建闪卡</h2>
+          <div class="card-type-switch" id="modal-type-switch" role="group" aria-label="选择卡型">
+            <button type="button" class="scope-btn is-active" data-card-type="qa">问答卡</button>
+            <button type="button" class="scope-btn" data-card-type="choice">选择题</button>
+          </div>
+        </div>
+        <button type="button" id="btn-card-modal-close" class="icon-btn" aria-label="关闭弹窗">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 6L6 18" />
+            <path d="M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div class="field-row">
+          <div class="field-group">
+            <label for="modal-deck" class="field-label">归属卡组</label>
+            <select id="modal-deck" class="select-input select-input--full"></select>
+          </div>
+          <div class="field-group">
+            <label for="modal-goal" class="field-label">关联学习目标（可选）</label>
+            <select id="modal-goal" class="select-input select-input--full">
+              <option value="">不关联目标</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <div class="field-label-row">
+            <label for="modal-front" class="field-label">正面问题</label>
+            <span class="field-counter" id="modal-counter-front">0 / 400</span>
+          </div>
+          <textarea
+            id="modal-front"
+            class="textarea-input"
+            rows="3"
+            maxlength="400"
+            placeholder="输入想考自己的简短问题、公式名或完形题干…"
+          ></textarea>
+        </div>
+
+        <div id="modal-choice-fields" class="choice-editor is-hidden">
+          <div class="field-label-row">
+            <span class="field-label">选项设置（2~4 项，勾选正确答案）</span>
+          </div>
+          <div class="choice-inputs-grid">
+            <label class="choice-input-row">
+              <input type="radio" name="modal-answer-idx" value="0" checked />
+              <span class="choice-key-badge">A</span>
+              <input type="text" id="modal-opt-0" class="text-input" maxlength="120" placeholder="选项 A（必填）" />
+            </label>
+            <label class="choice-input-row">
+              <input type="radio" name="modal-answer-idx" value="1" />
+              <span class="choice-key-badge">B</span>
+              <input type="text" id="modal-opt-1" class="text-input" maxlength="120" placeholder="选项 B（必填）" />
+            </label>
+            <label class="choice-input-row">
+              <input type="radio" name="modal-answer-idx" value="2" />
+              <span class="choice-key-badge">C</span>
+              <input type="text" id="modal-opt-2" class="text-input" maxlength="120" placeholder="选项 C（可选）" />
+            </label>
+            <label class="choice-input-row">
+              <input type="radio" name="modal-answer-idx" value="3" />
+              <span class="choice-key-badge">D</span>
+              <input type="text" id="modal-opt-3" class="text-input" maxlength="120" placeholder="选项 D（可选）" />
+            </label>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <div class="field-label-row">
+            <label for="modal-back" class="field-label">背面答案与解析</label>
+            <span class="field-counter" id="modal-counter-back">0 / 1200</span>
+          </div>
+          <textarea
+            id="modal-back"
+            class="textarea-input"
+            rows="4"
+            maxlength="1200"
+            placeholder="输入精炼答案、结论公式或解题关键…"
+          ></textarea>
+        </div>
+
+        <div class="field-row">
+          <div class="field-group">
+            <label for="modal-hint" class="field-label">助记线索（可选）</label>
+            <input type="text" id="modal-hint" class="text-input" maxlength="120" placeholder="正面可按 H 展开提示" />
+          </div>
+          <div class="field-group">
+            <label for="modal-tags" class="field-label">标签（逗号分隔，可选）</label>
+            <input type="text" id="modal-tags" class="text-input" maxlength="120" placeholder="例如：核心公式, 易错点" />
+          </div>
+        </div>
+
+        <div id="card-modal-error" class="form-error is-hidden" role="alert"></div>
+      </div>
+
+      <div class="modal-footer">
+        <span class="modal-shortcut-tip">支持 <kbd class="kbd">Ctrl</kbd> + <kbd class="kbd">Enter</kbd> 快速保存</span>
+        <div class="modal-footer-actions">
+          <button type="button" id="btn-card-modal-cancel" class="btn btn-secondary">取消</button>
+          <button type="button" id="btn-card-modal-save" class="btn btn-primary">保存闪卡</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 弹窗 2：新建 / 重命名卡组（支持用 / 自动二级分类） -->
+  <!-- ===================================================================== -->
+  <div id="deck-modal-backdrop" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="deck-modal-title">
+    <div class="modal-panel modal-panel--sm">
+      <div class="modal-header">
+        <h2 id="deck-modal-title" class="modal-title">新建卡组</h2>
+        <button type="button" id="btn-deck-modal-close" class="icon-btn" aria-label="关闭弹窗">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 6L6 18" />
+            <path d="M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="deck-name-input" class="field-label">卡组名称（用「/」可自动按大类分组）</label>
+          <input
+            type="text"
+            id="deck-name-input"
+            class="text-input"
+            maxlength="60"
+            placeholder="例如：四级英语，或 考公 / 资料分析"
+          />
+        </div>
+
+        <div class="quick-presets" id="deck-name-presets">
+          <span class="field-counter">快捷示例：</span>
+          <button type="button" class="chip chip--xs" data-preset="四级英语">四级英语</button>
+          <button type="button" class="chip chip--xs" data-preset="考公 / 资料分析">考公 / 资料分析</button>
+          <button type="button" class="chip chip--xs" data-preset="考公 / 数量关系">考公 / 数量关系</button>
+          <button type="button" class="chip chip--xs" data-preset="考公 / 常识">考公 / 常识</button>
+        </div>
+
+        <div class="field-group">
+          <label for="deck-goal-select" class="field-label">默认关联学习目标（可选）</label>
+          <select id="deck-goal-select" class="select-input select-input--full">
+            <option value="">不关联目标</option>
+          </select>
+        </div>
+
+        <div id="deck-modal-error" class="form-error is-hidden" role="alert"></div>
+      </div>
+
+      <div class="modal-footer">
+        <span></span>
+        <div class="modal-footer-actions">
+          <button type="button" id="btn-deck-modal-cancel" class="btn btn-secondary">取消</button>
+          <button type="button" id="btn-deck-modal-save" class="btn btn-primary">确认保存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 弹窗 3：安全删除卡组确认（默认安全转移卡片，绝不误丢） -->
+  <!-- ===================================================================== -->
+  <div id="deck-delete-backdrop" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="deck-delete-title">
+    <div class="modal-panel modal-panel--sm">
+      <div class="modal-header">
+        <h2 id="deck-delete-title" class="modal-title">删除卡组</h2>
+        <button type="button" id="btn-deck-delete-close" class="icon-btn" aria-label="关闭弹窗">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 6L6 18" />
+            <path d="M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <p class="delete-desc" id="deck-delete-desc"></p>
+
+        <div id="deck-delete-strategy" class="delete-strategy is-hidden">
+          <label class="radio-option">
+            <input type="radio" name="deck-delete-mode" value="move" checked />
+            <span>将卡片安全转移至其他卡组（保留全部复习进度）</span>
+          </label>
+          <select id="deck-delete-target" class="select-input select-input--full"></select>
+
+          <label class="radio-option radio-option--danger">
+            <input type="radio" name="deck-delete-mode" value="purge" />
+            <span>连同该卡组内的所有卡片一起永久删除</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <span></span>
+        <div class="modal-footer-actions">
+          <button type="button" id="btn-deck-delete-cancel" class="btn btn-secondary">取消</button>
+          <button type="button" id="btn-deck-delete-confirm" class="btn btn-danger">确认删除</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

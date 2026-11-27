@@ -1,0 +1,679 @@
+/**
+ * Phase 3 学习舱专属布局、微动效与控件样式（cabin.css）。
+ *
+ * 严格遵循设计令牌皮肤规范：
+ * - 100% 引用 `src/styles/themes.css` CSS 变量，零硬编码主题色值；
+ * - 完整适配晨光手账 / 极简白昼 / 静谧深空三套预设皮肤与舒展 / 紧凑双密度。
+ */
+
+@keyframes cabinFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cabin-reveal {
+  animation: cabinFadeUp var(--duration-normal) var(--ease-out) both;
+}
+
+/* 主三栏沉浸工作台容器：桌面端紧贴视口高度，内部各栏独立滚动，告别双滚动条 */
+.cabin-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-gap);
+  width: 100%;
+  min-height: 540px;
+}
+
+@media (min-width: 1024px) {
+  .cabin-shell {
+    height: calc(100vh - var(--topbar-height) - var(--space-page) * 2);
+    max-height: calc(100vh - var(--topbar-height) - var(--space-page) * 2);
+    overflow: hidden;
+  }
+}
+
+.cabin-workspace-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: var(--space-gap);
+  flex-direction: column;
+}
+
+@media (min-width: 1024px) {
+  .cabin-workspace-body {
+    flex-direction: row;
+  }
+}
+
+/* 左侧可折叠资料库轨道 */
+.cabin-library-rail {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  transition:
+    width var(--duration-normal) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+@media (min-width: 1024px) {
+  .cabin-library-rail {
+    width: 278px;
+    flex-shrink: 0;
+  }
+}
+
+/* 中央核心视听 / PDF 舞台 */
+.cabin-stage-pane {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 420px;
+  overflow: hidden;
+}
+
+/* 右侧可折叠、可拖拽调宽「配套讲义 + 笔记 + 视觉助教」多页签栏 */
+.cabin-side-panel {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  min-height: 440px;
+  overflow: hidden;
+}
+
+@media (min-width: 1024px) {
+  .cabin-side-panel {
+    width: var(--cabin-side-width, 384px);
+    flex-shrink: 0;
+    min-height: 0;
+  }
+}
+
+/* 中央舞台与右侧栏之间的精致垂直拖拽调宽手柄（仅桌面端横排可见） */
+.cabin-resize-handle {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .cabin-resize-handle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 10px;
+    margin: 0 calc(var(--space-gap) * -0.5);
+    flex-shrink: 0;
+    cursor: col-resize;
+    user-select: none;
+    position: relative;
+    z-index: 10;
+  }
+}
+
+.cabin-resize-handle-bar {
+  width: 3px;
+  height: 44px;
+  border-radius: var(--radius-pill);
+  background-color: var(--border-default);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    height var(--duration-fast) var(--ease-out),
+    width var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.cabin-resize-handle:hover .cabin-resize-handle-bar,
+.cabin-resize-handle-active .cabin-resize-handle-bar {
+  width: 4px;
+  height: 76px;
+  background-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+/* 拖拽分屏期间屏蔽文本误选与媒体指针捕获，确保 60fps 顺滑跟手 */
+body.cabin-resizing {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+body.cabin-resizing video,
+body.cabin-resizing canvas {
+  pointer-events: none !important;
+}
+
+/* 资料卡片交互态 */
+.cabin-resource-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.cabin-resource-card:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--border-default);
+}
+
+.cabin-resource-card-active {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  box-shadow: var(--shadow-xs);
+}
+
+.cabin-resource-card-active:hover {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+/* 媒体播放与 PDF 阅读深沉护眼画布底衬 */
+.cabin-media-viewport {
+  background-color: var(--bg-surface-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.cabin-pdf-scroller {
+  background-color: var(--bg-surface-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 18px;
+}
+
+.cabin-pdf-scroller-compact {
+  padding: 10px;
+}
+
+.cabin-action-toolbar-compact {
+  padding: 8px 10px;
+  gap: 6px;
+}
+
+.cabin-pdf-canvas-frame {
+  position: relative;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  border: 1px solid var(--border-default);
+  background-color: var(--bg-surface-elevated);
+  line-height: 0;
+}
+
+/* 媒体下方操作工具条 */
+.cabin-action-toolbar {
+  background-color: var(--bg-surface);
+  padding: 10px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cabin-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.cabin-tool-btn:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.cabin-tool-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cabin-tool-btn-primary {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-on-accent);
+}
+
+.cabin-tool-btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--text-on-accent);
+}
+
+.cabin-tool-btn-active {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+/* 「全篇总结」首要醒目按钮（与「本段分镜」形成清晰主次层级） */
+.cabin-summary-btn {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.cabin-summary-btn:hover:not(:disabled) {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-on-accent);
+}
+
+/* 顶置可折叠全篇课程总结卡片与结构化标题 */
+.cabin-summary-card {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--accent-border);
+  background-color: var(--bg-surface-elevated);
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.cabin-summary-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 8px;
+  border-left: 3px solid var(--accent);
+  color: var(--text-primary);
+}
+
+.cabin-summary-quote {
+  padding: 6px 10px;
+  border-left: 2.5px solid var(--accent-border);
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+  background-color: var(--bg-surface-subtle);
+  color: var(--text-secondary);
+}
+
+/* 全篇总结双模式选择卡（精准听课总结 vs 轻量快速总结） */
+.cabin-mode-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 12px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.cabin-mode-card:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--border-default);
+}
+
+.cabin-mode-card-active {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  box-shadow: var(--shadow-xs);
+}
+
+.cabin-mode-card-active:hover {
+  background-color: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* 五档思考强度紧凑胶囊条（全篇总结弹窗与视觉助教底部共用） */
+.cabin-effort-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.cabin-effort-pill {
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  border: none;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.cabin-effort-pill:hover:not(:disabled) {
+  color: var(--text-primary);
+  background-color: var(--bg-hover);
+}
+
+.cabin-effort-pill-active,
+.cabin-effort-pill-active:hover:not(:disabled) {
+  background-color: var(--accent);
+  color: var(--text-on-accent);
+}
+
+.cabin-effort-pill:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 选装离线听课引擎现场安装 / 状态卡片 */
+.cabin-asr-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface-subtle);
+  border: 1px solid var(--border-default);
+}
+
+.cabin-asr-card-ready {
+  background-color: var(--status-on-soft);
+  border-color: var(--status-on-border);
+}
+
+/* 视频×配套讲义 AI 联动轻量勾选芯片 */
+.cabin-handout-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface-subtle);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.cabin-handout-chip:hover {
+  border-color: var(--accent-border);
+  color: var(--text-primary);
+}
+
+.cabin-handout-chip-active {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* 鼠标框选高清放大层 */
+.cabin-crop-overlay {
+  touch-action: none;
+}
+
+.cabin-crop-selection {
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-xs);
+  box-shadow: 0 0 0 9999px var(--bg-overlay);
+}
+
+.cabin-crop-corner {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background-color: var(--accent);
+  border: 1.5px solid var(--text-on-accent);
+}
+
+.cabin-crop-corner-tl {
+  top: -5px;
+  left: -5px;
+}
+
+.cabin-crop-corner-tr {
+  top: -5px;
+  right: -5px;
+}
+
+.cabin-crop-corner-bl {
+  bottom: -5px;
+  left: -5px;
+}
+
+.cabin-crop-corner-br {
+  bottom: -5px;
+  right: -5px;
+}
+
+/* 可点击时间戳 / 页码跳转胶囊（用于笔记、分镜格子与 AI 回复内联引用） */
+.cabin-anchor-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  vertical-align: baseline;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.cabin-anchor-pill:hover {
+  background-color: color-mix(in srgb, var(--accent-soft) 145%, var(--bg-surface));
+  transform: translateY(-0.5px);
+}
+
+/* 温润焦点环 */
+.cabin-focus-ring {
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.cabin-focus-ring:focus,
+.cabin-focus-ring:focus-within {
+  outline: none;
+  border-color: var(--accent-border) !important;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cabin-reveal {
+    animation: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * Phase 3 · T3.2b 网页课程（「学习版 Via」）净化控制台舞台样式
+ * -------------------------------------------------------------------------- */
+
+.cabin-web-stage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-gap);
+  padding: 18px;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background-color: var(--bg-surface-subtle);
+}
+
+.cabin-web-card {
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
+}
+
+.cabin-purify-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-default);
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.cabin-purify-pill:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.cabin-purify-pill--active,
+.cabin-purify-pill--active:hover {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-on-accent);
+  box-shadow: var(--shadow-xs);
+}
+
+.cabin-purify-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 32px;
+  height: 18px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background-color: var(--border-strong);
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.cabin-purify-switch--on {
+  background-color: var(--accent);
+}
+
+.cabin-purify-switch-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-elevated);
+  box-shadow: var(--shadow-xs);
+  transition: transform var(--duration-fast) var(--ease-out);
+  transform: translateX(0);
+}
+
+.cabin-purify-switch--on .cabin-purify-switch-thumb {
+  transform: translateX(14px);
+}
+
+.cabin-purify-editor {
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
+}
+
+/* 网页课程不含本地视频/PDF 流，自动隐藏右侧视觉助教顶部「全篇分镜总结」卡片避免无效操作 */
+.cabin-ai-web-mode div:has(> .cabin-summary-btn),
+.cabin-ai-web-mode .cabin-summary-card {
+  display: none;
+}
+
+/* ==========================================================================
+ * 大字舒适模式（[data-font-scale='large']）学习舱字号与容器舒展适配
+ * ========================================================================== */
+@media (min-width: 1024px) {
+  [data-font-scale='large'] .cabin-library-rail {
+    width: 296px;
+  }
+}
+
+[data-font-scale='large'] .cabin-effort-pill {
+  padding: 4px 9px;
+  font-size: 12.5px;
+}
+
+[data-font-scale='large'] .cabin-handout-chip {
+  padding: 5px 11px;
+  font-size: 13px;
+}
+
+[data-font-scale='large'] .cabin-summary-heading {
+  font-size: 15.5px;
+}
+
+[data-font-scale='large'] .cabin-summary-quote {
+  font-size: 13.5px;
+  line-height: 1.62;
+}
+
+[data-font-scale='large'] .cabin-readable-body {
+  font-size: 14.5px;
+  line-height: 1.65;
+}

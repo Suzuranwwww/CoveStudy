@@ -1,0 +1,775 @@
+/**
+ * Phase 3 · 380px 贴边伴学条专属样式（dock.css）。
+ *
+ * 严格遵循设计令牌皮肤规范与 340~380px 窄屏零横向滚动红线：
+ * - 100% 引用 `src/styles/themes.css` CSS 变量，零硬编码 Hex / RGB 色值；
+ * - 完整适配晨光手账 / 极简白昼 / 静谧深空三套预设皮肤与双密度模式。
+ */
+
+@keyframes dockSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.dock-reveal {
+  animation: dockSlideIn var(--duration-fast) var(--ease-out) both;
+}
+
+/* 浏览器窄屏模拟预览外框（仅非桌面壳预览态生效，原生桌面贴边时直接铺满窗口） */
+.dock-preview-backdrop {
+  display: flex;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(var(--border-subtle) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.dock-preview-backdrop--right {
+  justify-content: flex-end;
+}
+
+.dock-preview-backdrop--left {
+  justify-content: flex-start;
+}
+
+.dock-preview-frame {
+  width: 380px;
+  max-width: 100%;
+  height: 100%;
+  flex-shrink: 0;
+  overflow: hidden;
+  box-shadow: var(--shadow-lg);
+}
+
+.dock-preview-backdrop--right .dock-preview-frame {
+  border-left: 1px solid var(--border-default);
+}
+
+.dock-preview-backdrop--left .dock-preview-frame {
+  border-right: 1px solid var(--border-default);
+}
+
+/* 贴边伴学条主体容器：全高、零横向滚动 */
+.dock-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: hidden;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+/* 顶部原生拖动控制栏 */
+.dock-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 44px;
+  padding: 0 10px;
+  flex-shrink: 0;
+  background-color: var(--bg-topbar);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.dock-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-xs);
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.dock-icon-btn:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.dock-icon-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.dock-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.dock-icon-btn--active {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.dock-icon-btn--active:hover:not(:disabled) {
+  background-color: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.dock-icon-btn--close:hover:not(:disabled) {
+  background-color: var(--status-bad);
+  border-color: var(--status-bad);
+  color: var(--text-on-accent);
+}
+
+/* 权威迷你专注条 */
+.dock-focus-bar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  flex-shrink: 0;
+  background-color: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.dock-focus-bar--active {
+  background-color: var(--status-on-soft);
+  border-bottom-color: var(--status-on-border);
+}
+
+.dock-focus-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background-color: var(--border-subtle);
+  overflow: hidden;
+}
+
+.dock-focus-progress-fill {
+  height: 100%;
+  background-color: var(--status-on);
+  transition: width 400ms var(--ease-out);
+}
+
+/* 紧凑按钮与分段控件 */
+.dock-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-default);
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.dock-pill-btn:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.dock-pill-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dock-pill-btn--primary {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-on-accent);
+}
+
+.dock-pill-btn--primary:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--text-on-accent);
+}
+
+.dock-pill-btn--accent-soft {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.dock-pill-btn--accent-soft:hover:not(:disabled) {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-on-accent);
+}
+
+.dock-pill-btn--success {
+  background-color: var(--status-on);
+  border-color: var(--status-on);
+  color: var(--text-on-accent);
+}
+
+.dock-pill-btn--success:hover:not(:disabled) {
+  opacity: 0.92;
+  color: var(--text-on-accent);
+}
+
+/* 双页签切换条（速记 | 伴学 AI） */
+.dock-tab-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 6px 10px;
+  flex-shrink: 0;
+  background-color: var(--bg-surface-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.dock-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+  min-width: 0;
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.dock-tab-btn:hover {
+  color: var(--text-primary);
+  background-color: var(--bg-hover);
+}
+
+.dock-tab-btn--active,
+.dock-tab-btn--active:hover {
+  background-color: var(--bg-surface-elevated);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  box-shadow: var(--shadow-xs);
+}
+
+/* 五档思考强度迷你切换条（适配 340~380px 绝对不溢出） */
+.dock-effort-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.dock-effort-btn {
+  padding: 3px 2px;
+  border-radius: var(--radius-xs);
+  border: none;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.dock-effort-btn:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.dock-effort-btn--active,
+.dock-effort-btn--active:hover:not(:disabled) {
+  background-color: var(--accent);
+  color: var(--text-on-accent);
+}
+
+.dock-effort-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 输入框与下拉框统一紧凑样式 */
+.dock-control {
+  width: 100%;
+  min-width: 0;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.dock-control:focus {
+  outline: none;
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+/* 卡片与对话气泡 */
+.dock-card {
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
+  overflow-wrap: anywhere;
+}
+
+.dock-scroll-area {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* ==================== Phase 3 · T3.2d 34px 低调单行伴学联动条与实时复盘样式 ==================== */
+
+.dock-link-wrapper {
+  position: relative;
+  flex-shrink: 0;
+  background-color: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.dock-link-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 34px;
+  padding: 3px 10px;
+  min-width: 0;
+}
+
+.dock-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  max-width: 100%;
+  padding: 0 7px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface-subtle);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  min-width: 0;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.dock-link-btn:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.dock-link-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dock-link-btn--active {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.dock-link-btn--danger-soft {
+  background-color: var(--status-bad-soft);
+  border-color: var(--status-bad-border);
+  color: var(--status-bad);
+}
+
+.dock-link-btn--danger-soft:hover:not(:disabled) {
+  background-color: var(--status-bad);
+  border-color: var(--status-bad);
+  color: var(--text-on-accent);
+}
+
+.dock-bound-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.dock-mini-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-xs);
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.dock-mini-icon-btn:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.dock-mini-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* 外部窗口选择浮层（严格贴合 380px 内不溢出） */
+.dock-window-popover {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: calc(100% + 4px);
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+.dock-window-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--radius-xs);
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.dock-window-item:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  border-color: var(--accent-border);
+}
+
+.dock-window-item:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+/* 录制态单行实时滚动字幕细条 */
+.dock-live-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 3px 10px;
+  border-top: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface-subtle);
+  color: var(--text-secondary);
+  font-size: 11px;
+  min-width: 0;
+}
+
+/* 实时听课依赖内联引导卡 */
+.dock-live-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface-subtle);
+}
+
+/* 伴学 AI 输入栏克制「抓左窗」图标按钮 */
+.dock-capture-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  height: 38px;
+  min-width: 38px;
+  padding: 0 5px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--accent-border);
+  background-color: var(--accent-soft);
+  color: var(--accent);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.dock-capture-btn:hover:not(:disabled) {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-on-accent);
+}
+
+.dock-capture-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.dock-capture-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 实时听课复盘讲义结构化 Markdown 渲染样式（零硬编码色值，适配 380px 窄屏） */
+.dock-md-heading {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-left: 7px;
+  border-left: 3px solid var(--accent);
+  color: var(--text-primary);
+}
+
+.dock-md-quote {
+  padding: 5px 8px;
+  border-left: 2.5px solid var(--accent-border);
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+  background-color: var(--bg-surface-subtle);
+  color: var(--text-secondary);
+}
+
+.dock-md-time-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  margin: 0 2px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  vertical-align: baseline;
+}
+
+.dock-md-code {
+  padding: 0 4px;
+  margin: 0 2px;
+  border-radius: var(--radius-xs);
+  background-color: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  word-break: break-word;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-reveal {
+    animation: none;
+  }
+}
+
+/* ==========================================================================
+ * 大字舒适模式（[data-font-scale='large']）380px 窄窗分级适配与防溢出保护
+ * - 阅读/输入正文舒适放大至 14px~15px；
+ * - 顶栏、迷你专注条、34px 伴学联动条与工具按钮保持 12px~13px 单行不折行、零横向滚动。
+ * ========================================================================== */
+[data-font-scale='large'] .dock-topbar {
+  height: 46px;
+}
+
+[data-font-scale='large'] .dock-topbar .dock-topbar-title {
+  font-size: 13.5px;
+}
+
+[data-font-scale='large'] .dock-pill-btn {
+  font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+[data-font-scale='large'] .dock-topbar .dock-pill-btn,
+[data-font-scale='large'] .dock-focus-bar .dock-pill-btn,
+[data-font-scale='large'] .dock-link-bar .dock-pill-btn {
+  font-size: 12px;
+  padding: 4px 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+[data-font-scale='large'] .dock-topbar .text-\[10px\],
+[data-font-scale='large'] .dock-topbar .text-\[11px\],
+[data-font-scale='large'] .dock-focus-bar .text-\[10\.5px\],
+[data-font-scale='large'] .dock-link-bar .text-\[10\.5px\] {
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+[data-font-scale='large'] .dock-focus-bar .text-\[11px\],
+[data-font-scale='large'] .dock-link-wrapper .text-\[11px\] {
+  font-size: 12px;
+}
+
+[data-font-scale='large'] .dock-focus-bar .text-\[15px\] {
+  font-size: 16px;
+}
+
+[data-font-scale='large'] .dock-link-bar {
+  min-height: 36px;
+  gap: 5px;
+}
+
+[data-font-scale='large'] .dock-link-btn {
+  height: 26px;
+  padding: 0 7px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+[data-font-scale='large'] .dock-link-bar > div:last-child .dock-link-btn,
+[data-font-scale='large'] .dock-link-bar > div:last-child .dock-pill-btn {
+  flex-shrink: 0;
+}
+
+[data-font-scale='large'] .dock-bound-pill {
+  height: 26px;
+  font-size: 11.5px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+[data-font-scale='large'] .dock-bound-pill > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-font-scale='large'] .dock-live-subtitle {
+  min-height: 26px;
+  font-size: 12px;
+}
+
+[data-font-scale='large'] .dock-live-subtitle > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-font-scale='large'] .dock-tab-btn {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+[data-font-scale='large'] .dock-effort-btn {
+  padding: 4px 2px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+[data-font-scale='large'] .dock-capture-btn {
+  min-width: 44px;
+  padding: 0 6px;
+  flex-shrink: 0;
+}
+
+[data-font-scale='large'] .dock-capture-btn .text-\[9\.5px\] {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* 速记正文、AI 回答、输入框与收工复盘讲义正文舒适放大至 14px~15px */
+[data-font-scale='large'] .dock-shell .dock-control,
+[data-font-scale='large'] .dock-live-modal .dock-control {
+  font-size: 13.5px;
+}
+
+[data-font-scale='large'] .dock-input-area {
+  font-size: 14px;
+  line-height: 1.58;
+}
+
+[data-font-scale='large'] .dock-note-body,
+[data-font-scale='large'] .dock-ai-body,
+[data-font-scale='large'] .dock-md-body {
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+[data-font-scale='large'] .dock-md-heading {
+  font-size: 15px;
+}
+
+[data-font-scale='large'] .dock-md-quote {
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+[data-font-scale='large'] .dock-md-time-badge {
+  font-size: 12px;
+}

@@ -1,0 +1,421 @@
+/**
+ * 分场景聚光灯新手引导专属样式（tour.css）。
+ *
+ * 严格遵循设计令牌体系：
+ * - 100% 引用 `src/styles/themes.css` 语义 CSS 变量，零硬编码色值；
+ * - 完整适配三套主题皮肤、双档字号（standard / large）、380px 窄窗与减弱动效偏好。
+ */
+
+@keyframes tourSpotlightPulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px var(--accent),
+      0 0 0 6px var(--accent-ring);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px var(--accent),
+      0 0 0 10px var(--accent-soft);
+  }
+}
+
+@keyframes tourCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* 根容器位于模态层上方（z-index: 60），默认不拦点击，仅暗幕路径与讲解卡响应交互 */
+.tour-overlay-root {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.tour-backdrop-svg {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.tour-backdrop-path {
+  fill: var(--tour-backdrop);
+  pointer-events: auto;
+  transition: fill var(--duration-normal) var(--ease-out);
+}
+
+/* 聚光灯外环强调色高亮描边与克制呼吸光晕 */
+.tour-spotlight-ring {
+  position: fixed;
+  pointer-events: none;
+  border: 1.5px solid var(--accent);
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 0 0 6px var(--accent-ring);
+  transition:
+    left var(--duration-normal) var(--ease-out),
+    top var(--duration-normal) var(--ease-out),
+    width var(--duration-normal) var(--ease-out),
+    height var(--duration-normal) var(--ease-out),
+    border-radius var(--duration-normal) var(--ease-out);
+  animation: tourSpotlightPulse 2.4s ease-in-out infinite;
+}
+
+/* 附属演示条轻量柔和边框（例如贴边演示实时字幕条） */
+.tour-spotlight-secondary-ring {
+  position: fixed;
+  pointer-events: none;
+  border: 1.5px dashed var(--accent-border);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  transition:
+    left var(--duration-normal) var(--ease-out),
+    top var(--duration-normal) var(--ease-out),
+    width var(--duration-normal) var(--ease-out),
+    height var(--duration-normal) var(--ease-out),
+    border-radius var(--duration-normal) var(--ease-out);
+}
+
+/* 智能避让讲解卡片 */
+.tour-card {
+  position: fixed;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px 16px 14px;
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--accent-border);
+  box-shadow:
+    var(--shadow-lg),
+    var(--surface-highlight);
+  color: var(--text-primary);
+  animation: tourCardEnter var(--duration-normal) var(--ease-out) both;
+}
+
+.tour-card--narrow {
+  gap: 8px;
+  padding: 12px 13px 12px;
+  border-radius: var(--radius-md);
+}
+
+.tour-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tour-badge-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tour-scene-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tour-demo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--status-on-soft);
+  border: 1px solid var(--status-on-border);
+  color: var(--status-on);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tour-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-xs);
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.tour-close-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+/* 顶部步骤分段进度轨 */
+.tour-progress-track {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tour-progress-seg {
+  height: 3px;
+  flex: 1;
+  border-radius: var(--radius-pill);
+  background-color: var(--border-subtle);
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.tour-progress-seg--done {
+  background-color: var(--accent-border);
+}
+
+.tour-progress-seg--current {
+  background-color: var(--accent);
+}
+
+.tour-card-title {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: 700;
+  line-height: 1.38;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.tour-card-body {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.66;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.tour-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.tour-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.tour-btn-skip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.tour-btn-skip:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.tour-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.tour-btn-secondary:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.tour-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent);
+  background-color: var(--accent);
+  color: var(--text-on-accent);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: var(--shadow-xs);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.tour-btn-primary:hover {
+  background-color: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.tour-btn-primary:active {
+  transform: scale(0.98);
+}
+
+/* 380px 窄窗微调：紧凑耐读、按钮始终单行不折行 */
+.tour-card--narrow .tour-scene-pill,
+.tour-card--narrow .tour-demo-pill {
+  padding: 2px 7px;
+  font-size: 11px;
+}
+
+.tour-card--narrow .tour-card-title {
+  font-size: 14px;
+}
+
+.tour-card--narrow .tour-card-body {
+  font-size: 12.5px;
+  line-height: 1.58;
+}
+
+.tour-card--narrow .tour-card-footer {
+  padding-top: 8px;
+}
+
+.tour-card--narrow .tour-btn-secondary,
+.tour-card--narrow .tour-btn-primary {
+  height: 28px;
+  padding: 0 10px;
+}
+
+/* ==========================================================================
+ * 大字舒适模式（[data-font-scale='large']）专属适配
+ * ========================================================================== */
+[data-font-scale='large'] .tour-card {
+  padding: 17px 18px 16px;
+  gap: 11px;
+}
+
+[data-font-scale='large'] .tour-card-title {
+  font-size: 17.5px;
+}
+
+[data-font-scale='large'] .tour-card-body {
+  font-size: 15px;
+  line-height: 1.68;
+}
+
+[data-font-scale='large'] .tour-btn-secondary,
+[data-font-scale='large'] .tour-btn-primary {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13.5px;
+}
+
+[data-font-scale='large'] .tour-btn-skip {
+  font-size: 13px;
+}
+
+/* 大字模式下 380px 贴边窄窗同步保护：正文清晰放大、顶栏徽标与底栏按钮不换行不溢出 */
+[data-font-scale='large'] .tour-card--narrow {
+  padding: 13px 14px 12px;
+  gap: 8px;
+}
+
+[data-font-scale='large'] .tour-card--narrow .tour-scene-pill,
+[data-font-scale='large'] .tour-card--narrow .tour-demo-pill {
+  font-size: 11.5px;
+  padding: 2px 7px;
+}
+
+[data-font-scale='large'] .tour-card--narrow .tour-card-title {
+  font-size: 15.5px;
+}
+
+[data-font-scale='large'] .tour-card--narrow .tour-card-body {
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+[data-font-scale='large'] .tour-card--narrow .tour-btn-secondary,
+[data-font-scale='large'] .tour-card--narrow .tour-btn-primary {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+
+[data-font-scale='large'] .tour-card--narrow .tour-btn-skip {
+  font-size: 12px;
+  padding: 4px 6px;
+}
+
+/* 尊重系统减弱动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .tour-spotlight-ring,
+  .tour-spotlight-secondary-ring,
+  .tour-card,
+  .tour-backdrop-path {
+    animation: none;
+    transition: none;
+  }
+}

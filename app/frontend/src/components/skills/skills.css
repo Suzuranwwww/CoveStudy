@@ -1,0 +1,117 @@
+/**
+ * V1.6「专 Skill 专办」专属交互微动效与表面样式（skills.css）。
+ *
+ * 严格遵循设计令牌规范：
+ * - 100% 引用 `src/styles/themes.css` CSS 变量，零硬编码十六进制 / RGB 色值；
+ * - 完整适配晨光手账 / 极简白昼 / 静谧深空三套主题及舒展 / 紧凑双排版密度。
+ */
+
+@keyframes skillDrawerSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes skillBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes skillCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.skill-drawer-enter {
+  animation: skillDrawerSlideIn var(--duration-normal) var(--ease-out) both;
+}
+
+.skill-backdrop-enter {
+  animation: skillBackdropFade var(--duration-fast) var(--ease-out) both;
+}
+
+.skill-card-enter {
+  animation: skillCardEnter var(--duration-fast) var(--ease-out) both;
+}
+
+/* 温润焦点环：Skill 表单输入框、文本框与下拉框 */
+.skill-input-ring {
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+}
+
+.skill-input-ring:focus,
+.skill-input-ring:focus-within {
+  outline: none;
+  border-color: var(--accent-border) !important;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+/* 本地上传拖拽区悬停与拖入反馈 */
+.skill-dropzone {
+  background-color: var(--bg-surface-subtle);
+  border: 1.5px dashed var(--border-default);
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.skill-dropzone:hover {
+  border-color: var(--accent-border);
+  background-color: color-mix(in srgb, var(--accent-soft) 45%, var(--bg-surface-subtle));
+}
+
+.skill-dropzone--active {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+/* 顶部专属 Skill 胶囊交互质感 */
+.skill-capsule-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.skill-capsule-btn:hover:not(:disabled) {
+  transform: translateY(-0.5px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skill-drawer-enter,
+  .skill-backdrop-enter,
+  .skill-card-enter {
+    animation: none;
+  }
+
+  .skill-capsule-btn:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* 大字舒适模式专属 Skill 胶囊舒展保护 */
+[data-font-scale='large'] .skill-capsule-btn {
+  min-height: 32px;
+}

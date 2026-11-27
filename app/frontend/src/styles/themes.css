@@ -1,0 +1,411 @@
+/**
+ * 设计令牌皮肤引擎（Design Tokens）。
+ *
+ * - 通过 `<html data-theme="..." data-density="..." data-font-scale="...">` 驱动 3 套精致预设主题、2 档排版密度与 2 档全局字号；
+ * - 全部组件严禁硬编码散落色值，统一引用本文件定义的 CSS 变量；
+ * - 开源用户可在 `02_AI_Copilot_App/data/custom.css` 中覆写任意变量实现外挂皮肤。
+ */
+
+:root {
+  /* ---------------- 排版与动效基础令牌 ---------------- */
+  --font-sans:
+    'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei UI', 'Segoe UI',
+    -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono:
+    'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 160ms;
+  --duration-normal: 240ms;
+  --duration-slow: 360ms;
+
+  /* ---------------- 排版密度默认（comfortable 舒展模式） ---------------- */
+  --sidebar-width: 244px;
+  --sidebar-collapsed-width: 68px;
+  --topbar-height: 58px;
+  --space-page: 28px;
+  --space-section: 22px;
+  --space-card: 20px;
+  --space-gap: 16px;
+  --control-height: 38px;
+  --font-size-base: 14px;
+  --font-size-sm: 12.5px;
+  --font-size-xs: 11.5px;
+  --font-size-title: 19px;
+  --font-size-hero: 26px;
+  --font-scale: 1;
+
+  /* ---------------- 通用毛玻璃与圆角基底 ---------------- */
+  --glass-blur: 14px;
+  --radius-xs: 6px;
+  --radius-sm: 9px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-pill: 9999px;
+}
+
+/* --------------------------------------------------------------------------
+ * 排版密度：紧凑模式 (compact)
+ * -------------------------------------------------------------------------- */
+[data-density='compact'] {
+  --sidebar-width: 222px;
+  --sidebar-collapsed-width: 62px;
+  --topbar-height: 50px;
+  --space-page: 18px;
+  --space-section: 14px;
+  --space-card: 14px;
+  --space-gap: 12px;
+  --control-height: 33px;
+  --font-size-base: 13px;
+  --font-size-sm: 12px;
+  --font-size-xs: 11px;
+  --font-size-title: 17px;
+  --font-size-hero: 22px;
+}
+
+/* --------------------------------------------------------------------------
+ * 全局字号：大字舒适 (large) —— 舒展 + 大字
+ * 严禁使用 zoom / transform: scale，纯语义设计令牌驱动全站文字与控件舒展放大
+ * -------------------------------------------------------------------------- */
+[data-font-scale='large'] {
+  --font-size-xs: 13px;
+  --font-size-sm: 14.5px;
+  --font-size-base: 16px;
+  --font-size-title: 21px;
+  --font-size-hero: 28px;
+  --font-scale: 1.14;
+  --control-height: 42px;
+  --sidebar-width: 266px;
+  --topbar-height: 62px;
+}
+
+/* 紧凑密度 + 大字舒适组合覆写，保持高信息密度同时兼顾清晰阅读 */
+[data-density='compact'][data-font-scale='large'] {
+  --font-size-xs: 12.5px;
+  --font-size-sm: 13.5px;
+  --font-size-base: 15px;
+  --font-size-title: 19px;
+  --font-size-hero: 24px;
+  --control-height: 36px;
+  --sidebar-width: 244px;
+  --topbar-height: 54px;
+}
+
+/* ==========================================================================
+ * 主题 1：晨光手账 (warm-paper) —— 默认主题
+ * 柔和护眼米白纸感底色 + 温润浅米侧栏 + 清澈天蓝/暖木点缀 + 舒展圆角
+ * ========================================================================== */
+:root,
+[data-theme='warm-paper'] {
+  color-scheme: light;
+
+  /* 背景与层级表面 */
+  --bg-canvas: #faf6ef;
+  --bg-sidebar: #f3ece0;
+  --bg-topbar: rgba(250, 246, 239, 0.84);
+  --bg-surface: #fffdf9;
+  --bg-surface-elevated: #ffffff;
+  --bg-surface-subtle: #f5efe4;
+  --bg-hover: rgba(118, 94, 68, 0.068);
+  --bg-active: rgba(34, 126, 173, 0.11);
+  --bg-overlay: rgba(45, 36, 28, 0.32);
+  --tour-backdrop: rgba(30, 23, 17, 0.58);
+
+  /* 文字色彩 */
+  --text-primary: #2b241d;
+  --text-secondary: #64594d;
+  --text-muted: #938678;
+  --text-on-accent: #ffffff;
+
+  /* 主题强调色（默认清澈天蓝，可被 ui.accent 覆盖） */
+  --accent: #227ead;
+  --accent-hover: #1b6992;
+  --accent-soft: rgba(34, 126, 173, 0.11);
+  --accent-border: rgba(34, 126, 173, 0.30);
+  --accent-ring: rgba(34, 126, 173, 0.22);
+
+  /* 辅助暖木点缀色（适合手账标签、日历暖意点缀） */
+  --warm-wood: #b07d4f;
+  --warm-wood-soft: rgba(176, 125, 79, 0.13);
+
+  /* 边框与分割线 */
+  --border-subtle: rgba(128, 105, 78, 0.13);
+  --border-default: rgba(128, 105, 78, 0.21);
+  --border-strong: rgba(128, 105, 78, 0.35);
+
+  /* 阴影与毛玻璃 */
+  --glass-bg: rgba(255, 253, 249, 0.78);
+  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --shadow-xs: 0 1px 2px rgba(68, 49, 28, 0.045);
+  --shadow-sm: 0 2px 8px rgba(68, 49, 28, 0.055), 0 1px 2px rgba(68, 49, 28, 0.03);
+  --shadow-md: 0 10px 26px rgba(68, 49, 28, 0.09), 0 2px 6px rgba(68, 49, 28, 0.04);
+  --shadow-lg: 0 22px 54px rgba(54, 39, 24, 0.16), 0 4px 14px rgba(54, 39, 24, 0.06);
+
+  /* 圆角气质：温润舒展 */
+  --radius-sm: 9px;
+  --radius-md: 13px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+
+  /* 语义四态：API 健康灯 & 状态反馈 */
+  --status-off: #c27803;
+  --status-off-soft: rgba(194, 120, 3, 0.12);
+  --status-off-border: rgba(194, 120, 3, 0.28);
+
+  --status-idle: #227ead;
+  --status-idle-soft: rgba(34, 126, 173, 0.12);
+  --status-idle-border: rgba(34, 126, 173, 0.28);
+
+  --status-on: #1e8755;
+  --status-on-soft: rgba(30, 135, 85, 0.12);
+  --status-on-border: rgba(30, 135, 85, 0.28);
+
+  --status-bad: #c7423a;
+  --status-bad-soft: rgba(199, 66, 58, 0.12);
+  --status-bad-border: rgba(199, 66, 58, 0.28);
+
+  /* 日历法定节假日与调休标记（供 T1.3 直接复用） */
+  --holiday-off: #1e8755;
+  --holiday-off-soft: rgba(30, 135, 85, 0.12);
+  --holiday-work: #b86814;
+  --holiday-work-soft: rgba(184, 104, 20, 0.12);
+
+  /* 滚动条 */
+  --scrollbar-thumb: rgba(128, 105, 78, 0.24);
+  --scrollbar-thumb-hover: rgba(128, 105, 78, 0.38);
+}
+
+/* ==========================================================================
+ * 主题 2：极简白昼 (minimal-crisp)
+ * 纯净灰白高留白 + Notion/Apple 风格极细冷灰边框 + 利落排版
+ * ========================================================================== */
+[data-theme='minimal-crisp'] {
+  color-scheme: light;
+
+  /* 背景与层级表面 */
+  --bg-canvas: #f7f8fa;
+  --bg-sidebar: #fbfcfd;
+  --bg-topbar: rgba(247, 248, 250, 0.86);
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #ffffff;
+  --bg-surface-subtle: #f1f4f8;
+  --bg-hover: rgba(15, 23, 42, 0.045);
+  --bg-active: rgba(37, 99, 235, 0.085);
+  --bg-overlay: rgba(15, 23, 42, 0.28);
+  --tour-backdrop: rgba(15, 23, 42, 0.56);
+
+  /* 文字色彩 */
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-muted: #8a94a6;
+  --text-on-accent: #ffffff;
+
+  /* 主题强调色（利落钴蓝） */
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.09);
+  --accent-border: rgba(37, 99, 235, 0.26);
+  --accent-ring: rgba(37, 99, 235, 0.20);
+
+  /* 辅助中性石板点缀 */
+  --warm-wood: #64748b;
+  --warm-wood-soft: rgba(100, 116, 139, 0.11);
+
+  /* 极细冷灰边框 */
+  --border-subtle: #e7ebf1;
+  --border-default: #d8dfe9;
+  --border-strong: #c0cad8;
+
+  /* 阴影与毛玻璃 */
+  --glass-bg: rgba(255, 255, 255, 0.80);
+  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.035);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.075), 0 2px 6px rgba(15, 23, 42, 0.03);
+  --shadow-lg: 0 20px 48px rgba(15, 23, 42, 0.14), 0 4px 12px rgba(15, 23, 42, 0.05);
+
+  /* 圆角气质：利落克制 */
+  --radius-sm: 7px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+
+  /* 语义四态 */
+  --status-off: #b45309;
+  --status-off-soft: rgba(217, 119, 6, 0.10);
+  --status-off-border: rgba(217, 119, 6, 0.26);
+
+  --status-idle: #2563eb;
+  --status-idle-soft: rgba(37, 99, 235, 0.10);
+  --status-idle-border: rgba(37, 99, 235, 0.26);
+
+  --status-on: #15803d;
+  --status-on-soft: rgba(22, 163, 74, 0.10);
+  --status-on-border: rgba(22, 163, 74, 0.25);
+
+  --status-bad: #dc2626;
+  --status-bad-soft: rgba(220, 38, 38, 0.10);
+  --status-bad-border: rgba(220, 38, 38, 0.25);
+
+  /* 日历节假日与调休 */
+  --holiday-off: #15803d;
+  --holiday-off-soft: rgba(22, 163, 74, 0.10);
+  --holiday-work: #b45309;
+  --holiday-work-soft: rgba(217, 119, 6, 0.10);
+
+  /* 滚动条 */
+  --scrollbar-thumb: rgba(100, 116, 139, 0.22);
+  --scrollbar-thumb-hover: rgba(100, 116, 139, 0.38);
+}
+
+/* ==========================================================================
+ * 主题 3：静谧深空 (quiet-dark)
+ * 低对比护眼深蓝灰底色 + 柔和微光卡片边界 + 深夜沉浸质感（绝非刺眼纯黑）
+ * ========================================================================== */
+[data-theme='quiet-dark'] {
+  color-scheme: dark;
+
+  /* 背景与层级表面 */
+  --bg-canvas: #121722;
+  --bg-sidebar: #161c29;
+  --bg-topbar: rgba(18, 23, 34, 0.82);
+  --bg-surface: #1b2232;
+  --bg-surface-elevated: #222b3e;
+  --bg-surface-subtle: #161d2b;
+  --bg-hover: rgba(226, 234, 248, 0.06);
+  --bg-active: rgba(91, 164, 245, 0.15);
+  --bg-overlay: rgba(5, 8, 15, 0.64);
+  --tour-backdrop: rgba(4, 7, 14, 0.74);
+
+  /* 文字色彩：柔和月光灰白，不刺眼 */
+  --text-primary: #e5ebf5;
+  --text-secondary: #9aa7bf;
+  --text-muted: #687691;
+  --text-on-accent: #0c1421;
+
+  /* 主题强调色（柔光天青蓝） */
+  --accent: #5ba4f5;
+  --accent-hover: #74b4fa;
+  --accent-soft: rgba(91, 164, 245, 0.15);
+  --accent-border: rgba(91, 164, 245, 0.34);
+  --accent-ring: rgba(91, 164, 245, 0.26);
+
+  /* 辅助暖星尘点缀 */
+  --warm-wood: #d2a26c;
+  --warm-wood-soft: rgba(210, 162, 108, 0.14);
+
+  /* 柔和微光卡片边界 */
+  --border-subtle: rgba(226, 234, 248, 0.075);
+  --border-default: rgba(226, 234, 248, 0.125);
+  --border-strong: rgba(226, 234, 248, 0.22);
+
+  /* 深邃阴影与微光顶边 */
+  --glass-bg: rgba(27, 34, 50, 0.78);
+  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  --shadow-xs: 0 1px 2px rgba(4, 7, 14, 0.28);
+  --shadow-sm: 0 4px 12px rgba(4, 7, 14, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  --shadow-md: 0 12px 30px rgba(4, 7, 14, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --shadow-lg: 0 26px 60px rgba(3, 6, 12, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+
+  /* 圆角气质：平衡沉稳 */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+
+  /* 语义四态（深色低眩光调校） */
+  --status-off: #e8a84a;
+  --status-off-soft: rgba(232, 168, 74, 0.14);
+  --status-off-border: rgba(232, 168, 74, 0.30);
+
+  --status-idle: #68aef7;
+  --status-idle-soft: rgba(104, 174, 247, 0.14);
+  --status-idle-border: rgba(104, 174, 247, 0.30);
+
+  --status-on: #48c78e;
+  --status-on-soft: rgba(72, 199, 142, 0.14);
+  --status-on-border: rgba(72, 199, 142, 0.30);
+
+  --status-bad: #f0716b;
+  --status-bad-soft: rgba(240, 113, 107, 0.14);
+  --status-bad-border: rgba(240, 113, 107, 0.30);
+
+  /* 日历节假日与调休 */
+  --holiday-off: #48c78e;
+  --holiday-off-soft: rgba(72, 199, 142, 0.14);
+  --holiday-work: #e8a84a;
+  --holiday-work-soft: rgba(232, 168, 74, 0.14);
+
+  /* 滚动条 */
+  --scrollbar-thumb: rgba(148, 163, 184, 0.22);
+  --scrollbar-thumb-hover: rgba(148, 163, 184, 0.38);
+}
+
+/* ==========================================================================
+ * 软件全局背景壁纸激活态（[data-app-bg='active']）
+ * 仅在用户主动启用全站自定义壁纸时轻柔赋予侧栏与内容卡通透磨砂层次；
+ * 保留 --bg-surface-elevated 与 --bg-canvas 实体底色，确保弹窗、下拉框与文字始终清晰易读
+ * ========================================================================== */
+:root[data-app-bg='active'],
+[data-theme='warm-paper'][data-app-bg='active'] {
+  --bg-sidebar: rgba(243, 236, 224, 0.78);
+  --bg-topbar: rgba(250, 246, 239, 0.74);
+  --bg-surface: rgba(255, 253, 249, 0.82);
+  --bg-surface-subtle: rgba(245, 239, 228, 0.76);
+}
+
+[data-theme='minimal-crisp'][data-app-bg='active'] {
+  --bg-sidebar: rgba(251, 252, 253, 0.78);
+  --bg-topbar: rgba(247, 248, 250, 0.74);
+  --bg-surface: rgba(255, 255, 255, 0.82);
+  --bg-surface-subtle: rgba(241, 244, 248, 0.76);
+}
+
+[data-theme='quiet-dark'][data-app-bg='active'] {
+  --bg-sidebar: rgba(22, 28, 41, 0.78);
+  --bg-topbar: rgba(18, 23, 34, 0.74);
+  --bg-surface: rgba(27, 34, 50, 0.80);
+  --bg-surface-subtle: rgba(22, 29, 43, 0.74);
+}
+
+/* ==========================================================================
+ * 大字舒适模式（[data-font-scale='large']）全站微小 px 任意类平滑抬升
+ * 消除「正文已放大、局部小字依然偏小」的视觉割裂（standard 模式零影响）
+ * ========================================================================== */
+[data-font-scale='large'] .text-\[9\.5px\],
+[data-font-scale='large'] .text-\[10px\] {
+  font-size: 12px;
+}
+
+[data-font-scale='large'] .text-\[10\.5px\] {
+  font-size: 12.5px;
+}
+
+[data-font-scale='large'] .text-\[11px\] {
+  font-size: 13px;
+}
+
+[data-font-scale='large'] .text-\[11\.5px\] {
+  font-size: 13.5px;
+}
+
+[data-font-scale='large'] .text-\[12\.5px\] {
+  font-size: 14.5px;
+}
+
+[data-font-scale='large'] .text-\[13px\] {
+  font-size: 15px;
+}
+
+[data-font-scale='large'] .text-\[14\.5px\] {
+  font-size: 16.5px;
+}
+
+[data-font-scale='large'] .text-\[15px\] {
+  font-size: 17px;
+}
+
+[data-font-scale='large'] .text-\[15\.5px\] {
+  font-size: 17.5px;
+}

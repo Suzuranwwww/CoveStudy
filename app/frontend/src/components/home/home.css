@@ -1,0 +1,110 @@
+/**
+ * 首页专属微动效与表面细节样式（home.css）。
+ *
+ * 全部色彩、圆角、阴影与动效时长均严格引用 `src/styles/themes.css` 设计令牌，
+ * 严禁散落硬编码色值，确保 3 套预设皮肤与外挂 `custom.css` 100% 协调生效。
+ */
+
+@keyframes homeDrawerSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(26px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes homeBackdropFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes homePopoverEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes homeShimmer {
+  0% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0.45;
+  }
+}
+
+.home-drawer-enter {
+  animation: homeDrawerSlideIn var(--duration-normal) var(--ease-out) both;
+}
+
+.home-backdrop-enter {
+  animation: homeBackdropFadeIn var(--duration-fast) var(--ease-out) both;
+}
+
+.home-popover-enter {
+  animation: homePopoverEnter var(--duration-fast) var(--ease-out) both;
+}
+
+.home-skeleton-pulse {
+  animation: homeShimmer 1.6s ease-in-out infinite;
+}
+
+/* 日历单元格悬停与选中过渡 */
+.calendar-cell {
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out);
+}
+
+.calendar-cell:hover {
+  transform: translateY(-1px);
+}
+
+.calendar-cell:active {
+  transform: translateY(0);
+}
+
+/* 大厅标语轻柔切换入场（配合 prefers-reduced-motion 降级） */
+@keyframes heroQuoteFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hero-quote-enter {
+  animation: heroQuoteFadeIn 340ms var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-quote-enter {
+    animation: none;
+  }
+}
+
+/* 大字舒适模式日历格子舒展与防重叠保护 */
+[data-font-scale='large'] .calendar-cell {
+  gap: 3px;
+}

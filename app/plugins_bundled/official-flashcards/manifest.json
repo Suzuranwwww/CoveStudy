@@ -1,0 +1,20 @@
+{
+  "id": "official-flashcards",
+  "name": "闪卡复盘",
+  "version": "2.0.2",
+  "description": "卡牌桌台式间隔重复闪卡：支持多卡组分类、3D 翻面、问答与四选一双卡型、0 Token 外部 Agent 制卡导入与内置 AI 一键原子拆卡。",
+  "author": "AI Study Core",
+  "entry": "index.html",
+  "icon": "layers",
+  "permissions": [
+    "theme",
+    "storage",
+    "read:goals",
+    "read:reflections",
+    "read:notes",
+    "write:toast",
+    "clipboard:write",
+    "ai:flashcards"
+  ],
+  "min_app_version": "1.6.0"
+}

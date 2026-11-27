@@ -1,0 +1,141 @@
+/**
+ * 全屏沉浸专注工作台专属样式（focus.css）。
+ *
+ * 严格遵循设计令牌皮肤规范：
+ * - 所有背景氛围光、进度环微光、卡片层次与状态动效全部引用 `themes.css` CSS 变量；
+ * - 零硬编码色值，自动适配 `warm-paper` / `minimal-crisp` / `quiet-dark` 三套预设皮肤与自定义 `ui.accent`。
+ */
+
+@keyframes focusOverlayFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes focusCardRise {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes focusConfirmReveal {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes focusFlowGlow {
+  0%,
+  100% {
+    opacity: 0.42;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes focusPausedBreathe {
+  0%,
+  100% {
+    opacity: 0.96;
+  }
+  50% {
+    opacity: 0.62;
+  }
+}
+
+.focus-overlay-enter {
+  animation: focusOverlayFadeIn var(--duration-normal) var(--ease-out) both;
+}
+
+.focus-card-enter {
+  animation: focusCardRise var(--duration-slow) var(--ease-out) both;
+}
+
+.focus-confirm-enter {
+  animation: focusConfirmReveal var(--duration-fast) var(--ease-out) both;
+}
+
+.focus-flow-glow {
+  animation: focusFlowGlow 4.2s ease-in-out infinite;
+}
+
+.focus-paused-breathe {
+  animation: focusPausedBreathe 2.8s ease-in-out infinite;
+}
+
+/* 顶部与底部的柔和环境光晕，跟随当前主题主强调色或心流达成色自然融合 */
+.focus-ambient-orb {
+  pointer-events: none;
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(68px);
+  transition:
+    background var(--duration-slow) var(--ease-out),
+    opacity var(--duration-slow) var(--ease-out);
+}
+
+/* 等宽防抖动数字排版 */
+.focus-tabular-nums {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* 快捷时长胶囊悬停微浮效果 */
+.focus-preset-pill {
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.focus-preset-pill:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.focus-preset-pill:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+/* 收工态长内容区（含费曼拷打与认知卡）平滑滚动，不挤压顶部核心指标 */
+.focus-summary-scroll {
+  scroll-behavior: smooth;
+}
+
+/* 减少动态偏好尊重 */
+@media (prefers-reduced-motion: reduce) {
+  .focus-overlay-enter,
+  .focus-card-enter,
+  .focus-confirm-enter,
+  .focus-flow-glow,
+  .focus-paused-breathe {
+    animation: none;
+  }
+}
+
+/* 大字舒适模式专注工作台舒展保护 */
+[data-font-scale='large'] .focus-preset-pill {
+  min-height: 36px;
+}
