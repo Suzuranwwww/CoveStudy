@@ -676,12 +676,15 @@ class AiChatIn(BaseModel):
 
 
 class AiChatOut(BaseModel):
-    """目标上下文伴学答疑响应体（含透明轻量上下文说明）。"""
+    """目标上下文伴学答疑响应体（含透明轻量上下文说明与技能包翻阅痕迹）。"""
 
     reply: str
     context_used: str
     latency_ms: int = 0
     total_tokens: int = 0
+    # V2.1 · T4.1a：本次实际预加载 / AI 自主翻阅的参考文件相对路径（去重保序）
+    skill_references_used: list[str] = Field(default_factory=list)
+    active_command: str = ""
 
 
 class AiWeeklyReviewIn(BaseModel):
@@ -716,6 +719,70 @@ SKILL_NEEDS_CONDENSE_CHARS = 2000
 SKILL_ACTIVE_LIMIT = 2
 
 
+class SkillReferenceMetaOut(BaseModel):
+    """Skill 2.0 完整包内单份参考文档的元信息（只读浏览与按需翻书的白名单条目）。"""
+
+    path: str
+    title: str = ""
+    hint: str = ""
+    chars: int = 0
+
+
+class SkillCommandSummaryOut(BaseModel):
+    """完整包斜杠命令摘要（列表 / 预览只回名称与一句话用途，控制体积）。"""
+
+    name: str
+    description: str = ""
+
+
+class SkillCommandDetailOut(SkillCommandSummaryOut):
+    """完整包斜杠命令完整内容（Markdown 正文模板 + 关联必读参考文档）。"""
+
+    template: str = ""
+    preferred_references: list[str] = Field(default_factory=list)
+
+
+class SkillCandidateOut(BaseModel):
+    """多 Skill 仓库中的单个候选技能包（供前端勾选批量安装）。"""
+
+    subpath: str = ""
+    name: str
+    description: str = ""
+    instructions: str
+    raw_char_count: int = 0
+    truncated: bool = False
+    needs_condense: bool = False
+    is_bundle: bool = False
+    bundle_token: str = ""
+    reference_count: int = 0
+    command_count: int = 0
+    total_package_chars: int = 0
+    reference_files: list[SkillReferenceMetaOut] = Field(default_factory=list)
+    commands: list[SkillCommandSummaryOut] = Field(default_factory=list)
+    ignored_scripts: list[str] = Field(default_factory=list)
+
+
+class SkillPackageFilesOut(BaseModel):
+    """完整技能包只读浏览索引（`GET /api/skills/{skill_id}/files`）。"""
+
+    skill_id: int
+    is_bundle: bool = False
+    root_chars: int = 0
+    total_chars: int = 0
+    references: list[SkillReferenceMetaOut] = Field(default_factory=list)
+    commands: list[SkillCommandDetailOut] = Field(default_factory=list)
+    ignored_scripts: list[str] = Field(default_factory=list)
+
+
+class SkillFileContentOut(BaseModel):
+    """完整技能包单份文件正文（`GET /api/skills/{skill_id}/files/content`）。"""
+
+    path: str
+    title: str = ""
+    chars: int = 0
+    content: str = ""
+
+
 class SkillOut(BaseModel):
     """Skill 完整输出（`GET/POST/PUT /api/skills`），字数与浓缩提示由后端实时计算。"""
 
@@ -730,6 +797,12 @@ class SkillOut(BaseModel):
     bound_goal_ids: list[int] = Field(default_factory=list)
     created_at: str = ""
     updated_at: str = ""
+    # V2.1 · T4.1a 完整技能包透明字段（单文本 Skill 全部保持默认值，零破坏旧客户端）
+    is_bundle: bool = False
+    reference_count: int = 0
+    command_count: int = 0
+    total_package_chars: int = 0
+    commands: list[SkillCommandSummaryOut] = Field(default_factory=list)
 
 
 class SkillCreateIn(BaseModel):
@@ -745,6 +818,11 @@ class SkillCreateIn(BaseModel):
     source_type: SkillSourceType = "manual"
     source_ref: str = Field(default="", max_length=SKILL_SOURCE_REF_MAX, description="来源追溯信息")
     bind_goal_id: int | None = Field(default=None, description="可选：创建后立即绑定的学习目标 id")
+    bundle_token: str = Field(
+        default="",
+        max_length=80,
+        description="可选：完整技能包预览阶段签发的内存暂存令牌，非空时落地整包文件",
+    )
 
 
 class SkillUpdateIn(BaseModel):
@@ -758,7 +836,7 @@ class SkillUpdateIn(BaseModel):
 
 
 class SkillPreviewOut(BaseModel):
-    """上传解析 / Git 拉取预览（只读不写库）。"""
+    """上传解析 / Git 拉取预览（只读不写库）；完整包额外附带参考文件与斜杠命令清单。"""
 
     name: str
     description: str = ""
@@ -768,6 +846,14 @@ class SkillPreviewOut(BaseModel):
     raw_char_count: int = 0
     truncated: bool = False
     needs_condense: bool = False
+    # V2.1 · T4.1a 完整技能包预览字段
+    is_bundle: bool = False
+    bundle_token: str = ""
+    reference_files: list[SkillReferenceMetaOut] = Field(default_factory=list)
+    commands: list[SkillCommandSummaryOut] = Field(default_factory=list)
+    ignored_scripts: list[str] = Field(default_factory=list)
+    total_package_chars: int = 0
+    discovered_skills: list[SkillCandidateOut] = Field(default_factory=list)
 
 
 class SkillFetchGitIn(BaseModel):

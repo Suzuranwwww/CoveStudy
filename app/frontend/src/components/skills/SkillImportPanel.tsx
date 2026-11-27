@@ -35,6 +35,7 @@ import {
 import { ApiError, api, getFriendlyErrorMessage } from '@/api/client';
 import { useApp } from '@/context/AppContext';
 import {
+  skillPreviewToDraft,
   validateSkillUploadFile,
   type SkillDraftData,
 } from '@/components/skills/skillUtils';
@@ -199,15 +200,7 @@ export function SkillImportPanel({
     try {
       const preview = await api.parseSkillFile(file);
       if (!mountedRef.current) return;
-      onDraftReady({
-        name: preview.name,
-        description: preview.description,
-        instructions: preview.instructions,
-        source_type: preview.source_type,
-        source_ref: preview.source_ref,
-        raw_char_count: preview.raw_char_count,
-        truncated: preview.truncated,
-      });
+      onDraftReady(skillPreviewToDraft(preview));
     } catch (error) {
       if (!mountedRef.current) return;
       setErrorMessage(
@@ -256,15 +249,7 @@ export function SkillImportPanel({
     try {
       const preview = await api.fetchGitSkill({ command_or_url: cleaned });
       if (!mountedRef.current) return;
-      onDraftReady({
-        name: preview.name,
-        description: preview.description,
-        instructions: preview.instructions,
-        source_type: preview.source_type,
-        source_ref: preview.source_ref,
-        raw_char_count: preview.raw_char_count,
-        truncated: preview.truncated,
-      });
+      onDraftReady(skillPreviewToDraft(preview));
     } catch (error) {
       if (!mountedRef.current) return;
       setErrorMessage(
@@ -440,7 +425,7 @@ export function SkillImportPanel({
                 className="m-0 text-[length:var(--font-size-sm)] font-semibold"
                 style={{ color: 'var(--text-primary)' }}
               >
-                {parsingFile ? '正在纯内存解析技能文档…' : '拖拽文件到这里，或点击选择本地文件'}
+                {parsingFile ? '正在纯内存解析技能文档 / 完整技能包…' : '拖拽文件到这里，或点击选择本地文件'}
               </p>
               <p
                 className="m-0 text-[length:var(--font-size-xs)]"
@@ -449,7 +434,7 @@ export function SkillImportPanel({
                 支持 <code className="font-[family-name:var(--font-mono)]">.md</code> /{' '}
                 <code className="font-[family-name:var(--font-mono)]">.txt</code> /{' '}
                 <code className="font-[family-name:var(--font-mono)]">.json</code> /{' '}
-                <code className="font-[family-name:var(--font-mono)]">.zip</code>（ZIP 自动优先提取 SKILL.md）
+                <code className="font-[family-name:var(--font-mono)]">.zip</code>（支持完整 Agent 技能包，自动解析主纲、参考库与 /命令）
               </p>
             </div>
 
@@ -461,8 +446,8 @@ export function SkillImportPanel({
                 color: 'var(--status-on)',
               }}
             >
-              <ShieldCheck className="h-3 w-3" strokeWidth={2} />
-              <span>纯文本安全读取，不执行任何脚本，上限 5MB</span>
+              <ShieldCheck className="h-3 w-3 shrink-0" strokeWidth={2} />
+              <span>纯文本安全读取，不执行任何脚本 · 单文本 ≤ 5MB / ZIP 完整包 ≤ 20MB</span>
             </span>
           </div>
         </div>
@@ -477,7 +462,7 @@ export function SkillImportPanel({
               className="text-[length:var(--font-size-xs)] font-medium"
               style={{ color: 'var(--text-secondary)' }}
             >
-              粘贴 Git 命令、GitHub 链接或公开 Markdown 直链
+              粘贴 GitHub 仓库链接、Git 命令或公开 Markdown 直链（支持多 Skill 仓库与完整包）
             </label>
             <textarea
               id="skill-git-command-input"
@@ -487,7 +472,7 @@ export function SkillImportPanel({
               value={gitInput}
               onChange={(e) => setGitInput(e.target.value)}
               placeholder={
-                '例如：\ngit clone https://github.com/owner/repo.git\n或 github:owner/repo\n或 https://github.com/owner/repo/blob/main/SKILL.md'
+                '例如：\nhttps://github.com/owner/repo.git\n或 git clone https://github.com/owner/repo.git\n或 github:owner/repo\n或 https://github.com/owner/repo/blob/main/SKILL.md'
               }
               className="skill-input-ring w-full resize-none px-3 py-2.5 font-[family-name:var(--font-mono)] text-[length:var(--font-size-xs)] leading-relaxed disabled:opacity-60"
               style={{
@@ -513,7 +498,7 @@ export function SkillImportPanel({
               strokeWidth={2}
             />
             <span className="leading-relaxed">
-              直连纯文本源文件（绕开 GitHub API 限流并拦截内网地址），绝不克隆或运行仓库内任何脚本，也不消耗大模型 Token。
+              自动识别并整包拉取 GitHub Agent 技能包（完整主纲 + references 参考库 + /斜杠命令，绕开 API 限流并拦截内网地址），跳过一切脚本文件，不消耗大模型 Token。
             </span>
           </div>
 
@@ -532,7 +517,7 @@ export function SkillImportPanel({
               {fetchingGit ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2.2} />
-                  <span>正在安全拉取预览…</span>
+                  <span>正在整包拉取（大仓库约需 20～60 秒）…</span>
                 </>
               ) : (
                 <>

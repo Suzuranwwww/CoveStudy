@@ -94,7 +94,9 @@ import type {
   SkillCreateIn,
   SkillDeleteOut,
   SkillFetchGitIn,
+  SkillFileContentOut,
   SkillOut,
+  SkillPackageFilesOut,
   SkillPreviewOut,
   SkillUpdateIn,
   TaskBatchCreateIn,
@@ -110,8 +112,8 @@ import type {
 const DEFAULT_TIMEOUT_MS = 12000;
 const LLM_TEST_TIMEOUT_MS = 20000;
 const WALLPAPER_UPLOAD_TIMEOUT_MS = 20000;
-/** Skill 上传解析与 Git/GitHub 纯文本拉取超时（略高于后端 10s 外网硬超时，确保完整透传中文错误）。 */
-const SKILL_IMPORT_TIMEOUT_MS = 18000;
+/** Skill 上传解析与 GitHub 整包归档拉取超时（大仓库含图片资源直连可能需 40~90s，留足 120s 避免误杀）。 */
+const SKILL_IMPORT_TIMEOUT_MS = 120000;
 /** `/api/ai/*` 客户端超时高于后端 `max` 极致思考 120s 硬超时，避免前端提前掐断。 */
 const AI_REQUEST_TIMEOUT_MS = 135000;
 /** 社区 `.zip` MOD 包上传解压与清单校验超时。 */
@@ -552,6 +554,19 @@ export const api = {
       body: JSON.stringify(payload),
       timeoutMs: SKILL_IMPORT_TIMEOUT_MS,
     });
+  },
+
+  /** 只读获取完整技能包的文件清单、斜杠命令与已忽略脚本（`GET /api/skills/{skill_id}/files`）。 */
+  getSkillFiles(skillId: number): Promise<SkillPackageFilesOut> {
+    return request<SkillPackageFilesOut>(`/api/skills/${skillId}/files`);
+  },
+
+  /** 按相对路径只读拉取完整技能包内单份文档正文（`GET /api/skills/{skill_id}/files/content`）。 */
+  getSkillFileContent(skillId: number, path: string): Promise<SkillFileContentOut> {
+    const params = new URLSearchParams({ path });
+    return request<SkillFileContentOut>(
+      `/api/skills/${skillId}/files/content?${params.toString()}`,
+    );
   },
 
   /** 查询指定学习目标下已绑定的 Skill 列表。 */

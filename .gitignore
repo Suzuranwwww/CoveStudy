@@ -28,6 +28,7 @@ app/data/edge_app_profile/
 app/data/models/
 app/data/transcripts/
 app/data/plugins/
+app/data/skills/
 
 # ---- 本地环境变量与私密文件 ----
 .env

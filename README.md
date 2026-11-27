@@ -4,7 +4,7 @@
 
 **温暖、低摩擦、反内耗的开源个人桌面学习伴侣**
 
-[![Version](https://img.shields.io/badge/version-v2.0.0-227ead.svg)](app/config/app_brand.json)
+[![Version](https://img.shields.io/badge/version-v2.1.0-227ead.svg)](app/config/app_brand.json)
 [![License](https://img.shields.io/badge/license-Apache--2.0-1e8755.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab.svg)](app/requirements.txt)
 [![React](https://img.shields.io/badge/React-19%20%2B%20TypeScript-61dafb.svg)](app/frontend/package.json)
@@ -20,7 +20,7 @@
 ## 目录
 
 - [一、为什么做 CoveStudy？](#一为什么做-covestudy)
-- [二、V2.0.0 核心特色全景](#二v200-核心特色全景)
+- [二、V2.1.0 核心特色全景](#二v210-核心特色全景)
 - [三、快速开始与安装运行](#三快速开始与安装运行)
 - [四、特色教学：MOD 插件使用与 5 分钟开发指南](#四特色教学mod-插件使用与-5-分钟开发指南)
 - [五、个性化定制：三套护眼皮肤、全局壁纸裁剪与外挂 CSS](#五个性化定制三套护眼皮肤全局壁纸裁剪与外挂-css)
@@ -43,15 +43,16 @@
 
 ---
 
-## 二、V2.0.0 核心特色全景
+## 二、V2.1.0 核心特色全景
 
 ### 1. 四时段学习大厅 & 42 格学习时光机日历
 - **四时段宽幅大厅**：按本机时间自动切换晨光 / 午后 / 暮色 / 深夜 4 幅书桌插画，内置 **56 句**温暖反内耗双行短句轮播；无活跃专注时智能提供「一键续学」与「先热身 15 分钟」。
 - **42 格交互月历**：内置离线农历、节气与法定节假日/调休标记；每日显示专注进度环、目标截止日色条与认知卡微标，点击任意历史日期即可打开「学习时光机」抽屉回看当日全部专注与心得。
 
-### 2. 全屏沉浸专注工作台 & 「专 Skill 专办」
+### 2. 全屏沉浸专注工作台 & Agent Skill 2.0 完整技能包引擎
 - **权威防漂移计时**：由本地后端时间戳反算真实专注时长，切屏或最小化零漂移；到点播放柔和 Web Audio 风铃并自动转入心流正计时；收工支持 10 秒离线小结、AI 费曼拷打验收与认知卡沉淀。
-- **目标级「专 Skill 专办」**：给不同学习目标挂载专属助教方法论（如考公资料分析速算口诀、四六级词根拆解、代码评审风格），支持**本地上传（`.md/.txt/.json/.zip`）、GitHub 链接免 Token 拉取、AI 现场定制**三合一导入；单个目标最多同时激活 2 个 Skill，并在拆计划 / 答疑 / 费曼 / 听课复盘全链路自动注入。
+- **Agent Skill 2.0 完整技能包（「专 Skill 专办」）**：原生兼容主流 Agent 技能仓库规范（`SKILL.md` 完整主纲 + `references/*.md` 分科知识库 + `commands/*.md` `/` 斜杠工作模式），支持 **GitHub 仓库链接免配置导入（优先 Trees API 零图片按需拉取，限流时自动无缝降级整包归档）、本地 `.zip/.md/.txt/.json` 上传与 AI 现场定制**，支持多 Skill 仓库勾选批量安装与只读内置文件浏览器。
+- **双轨渐进式翻书 + `/` 斜杠命令**：对话时只预加载命中的 1～2 份参考库，同时赋予大模型 `read_skill_reference` 原生工具调用能力自主按需查阅其余文档，不把整库硬塞进上下文导致 Token 爆炸；主伴学区与 380px 贴边条均支持 `/` 实时联想补全，回复顶部透明展示启用模式与已翻阅参考，全程纯文本沙箱（绝不执行外部脚本）。
 
 ### 3. 本地学习舱（视频 / PDF / 网页三合一）+ 选装 230MB 离线听课引擎
 - **零拷贝原生阅读与播放**：支持拖入本地视频（HTTP 206 流式拖动、同目录 `.srt/.vtt` 字幕自动探测挂载）与离线 `pdfjs-dist` PDF 阅读器，并支持视频右侧挂载「配套 PDF 讲义」拖拽分屏调宽。
@@ -110,7 +111,7 @@ cd ../..
 
 ### 开发者前端热更新与全量自检
 ```powershell
-# 全量四联门禁巡检（静态红线 / 286 项隔离单测 / TS 类型与构建 / 桌面壳冒烟，绝不触碰真实数据库）
+# 全量四联门禁巡检（静态红线 / 302 项隔离单测 / TS 类型与构建 / 桌面壳冒烟，绝不触碰真实数据库）
 & "app\.venv\Scripts\python.exe" "docs/scripts/brain_audit_tool.py" verify
 
 # 前端开发模式（另开终端启动后端 uvicorn）
@@ -311,7 +312,7 @@ flowchart TB
 
     subgraph LocalData["本机用户数据主权区 (app/data/ · 严禁上传 Git)"]
         DB[("ai_study.db")]
-        USERDATA["uploads/ · webview/ · models/ · plugins/ · custom.css"]
+        USERDATA["uploads/ · skills/ · webview/ · models/ · plugins/ · custom.css"]
     end
 
     LAUNCH -->|本地回环 127.0.0.1| API
@@ -328,7 +329,7 @@ CoveStudy/
 ├── app/                                    # 应用主体工程
 │   ├── config/app_brand.json               # 品牌与版本号唯一真源
 │   ├── assets/img/                         # 四时段大厅内置宽幅插画
-│   ├── backend/                            # FastAPI + SQLite WAL + 农历节假日 + AI/ASR/MOD 服务与 286 项单测
+│   ├── backend/                            # FastAPI + SQLite WAL + 农历节假日 + AI/ASR/Skill2.0/MOD 服务与 302 项单测
 │   ├── frontend/                           # React 19 + Vite + TypeScript + Tailwind 前端源码
 │   ├── plugins_bundled/official-flashcards # 内置官方示例 MOD「闪卡复盘 v2.0.2」
 │   ├── data/holidays/                      # 离线中国法定节假日公共数据（其余用户运行数据均被 .gitignore 隔离）
@@ -348,7 +349,7 @@ CoveStudy/
 ## 七、隐私安全、合规边界与免责声明
 
 1. **隐私与本地数据主权**：
-   - 本仓库通过 [`.gitignore`](.gitignore) 彻底隔离了 `app/data/*.db`、`app/data/uploads/`、`app/data/webview/`、`app/data/plugins/`、`app/data/models/` 等全部个人数据目录，不会上传任何用户的学习数据、壁纸、登录态或 API Key。
+   - 本仓库通过 [`.gitignore`](.gitignore) 彻底隔离了 `app/data/*.db`、`app/data/uploads/`、`app/data/skills/`、`app/data/webview/`、`app/data/plugins/`、`app/data/models/` 等全部个人数据目录，不会上传任何用户的学习数据、壁纸、已装第三方 Skill、登录态或 API Key。
    - 当你在本地运行时，CoveStudy 不会向作者或任何第三方遥测服务器发送数据；唯一的外网请求仅在你主动配置大模型 API、拉取公开 Skill 链接或点击下载开源离线语音模型时发生。
 2. **外部网课联动与实时听写合规声明**：
    - 「净化学习窗」「外部窗口并排与抓图」「WASAPI 系统声本地实时听写」均**仅供用户个人离线辅助学习与整理课堂笔记使用**。

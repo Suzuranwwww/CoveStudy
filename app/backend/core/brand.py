@@ -22,7 +22,7 @@ DEFAULT_BRAND: dict[str, str] = {
     "display_name": "CoveStudy",
     "window_title": "CoveStudy · 个人沉浸学习伴侣",
     "tagline": "把宏大的学习愿望，拆成今天就能落地的专注时光",
-    "version": "2.0.0",
+    "version": "2.1.0",
 }
 
 BRAND_FIELDS: tuple[str, ...] = tuple(DEFAULT_BRAND)

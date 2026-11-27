@@ -8,9 +8,15 @@
  */
 
 import {
+  SKILL_ACTIVE_LIMIT,
   SKILL_INJECT_MAX_CHARS,
   SKILL_INSTRUCTIONS_MAX,
   SKILL_NEEDS_CONDENSE_CHARS,
+  type GoalSkillOut,
+  type SkillCandidateOut,
+  type SkillCommandSummaryOut,
+  type SkillPreviewOut,
+  type SkillReferenceMetaOut,
   type SkillSourceType,
 } from '@/types/api';
 
@@ -23,9 +29,23 @@ export interface SkillDraftData {
   source_ref: string;
   raw_char_count?: number;
   truncated?: boolean;
+  /** V2.1 Agent Skill 2.0 完整技能包预览字段 */
+  is_bundle?: boolean;
+  bundle_token?: string;
+  reference_files?: SkillReferenceMetaOut[];
+  commands?: SkillCommandSummaryOut[];
+  ignored_scripts?: string[];
+  total_package_chars?: number;
+  discovered_skills?: SkillCandidateOut[];
   /** 通道 ③ AI 定制生成时携带的耗时与 Token 元信息 */
   ai_latency_ms?: number;
   ai_total_tokens?: number;
+}
+
+/** 聚合自当前激活目标 Skill 的斜杠命令条目（保留所属技能名供浮层提示）。 */
+export interface ActiveSkillCommandItem extends SkillCommandSummaryOut {
+  skillId: number;
+  skillName: string;
 }
 
 /** 对话框输入识别出的 Skill 快捷安装命令。 */
@@ -35,7 +55,10 @@ export interface DetectedSkillCommand {
   summaryLabel: string;
 }
 
+/** 单文本 Skill 上传上限（5MB）。 */
 export const SKILL_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
+/** 完整 Agent 技能包 `.zip` 上传上限（20MB，与后端 MAX_ARCHIVE_BYTES 对齐）。 */
+export const SKILL_ZIP_UPLOAD_MAX_BYTES = 20 * 1024 * 1024;
 export const SKILL_ALLOWED_EXTENSIONS = ['.md', '.txt', '.json', '.zip'] as const;
 
 const SLASH_INSTALL_RE = /^\/(?:install|skill)\s+(.+)$/i;
@@ -160,7 +183,7 @@ export function getSkillCharHealth(charCount: number): {
   };
 }
 
-/** 校验待上传的本地技能文件格式与大小，不合法时返回通俗中文原因。 */
+/** 校验待上传的本地技能文件格式与大小（单文本 ≤ 5MB，.zip 完整包 ≤ 20MB）。 */
 export function validateSkillUploadFile(file: File): string | null {
   const lowerName = file.name.toLowerCase();
   const allowed = SKILL_ALLOWED_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
@@ -170,8 +193,122 @@ export function validateSkillUploadFile(file: File): string | null {
   if (file.size <= 0) {
     return '所选文件为空，请确认文件内容后重新选择。';
   }
-  if (file.size > SKILL_UPLOAD_MAX_BYTES) {
-    return '文件大小不能超过 5MB，请精简后重试。';
+  const isZip = lowerName.endsWith('.zip');
+  const maxBytes = isZip ? SKILL_ZIP_UPLOAD_MAX_BYTES : SKILL_UPLOAD_MAX_BYTES;
+  if (file.size > maxBytes) {
+    return isZip
+      ? 'ZIP 技能包大小不能超过 20MB，请精简后重试。'
+      : '文件大小不能超过 5MB，请精简后重试。';
   }
   return null;
+}
+
+/** 将后端 `SkillPreviewOut` 完整无损映射为统一 `SkillDraftData`。 */
+export function skillPreviewToDraft(preview: SkillPreviewOut): SkillDraftData {
+  return {
+    name: preview.name,
+    description: preview.description,
+    instructions: preview.instructions,
+    source_type: preview.source_type,
+    source_ref: preview.source_ref,
+    raw_char_count: preview.raw_char_count,
+    truncated: preview.truncated,
+    is_bundle: preview.is_bundle,
+    bundle_token: preview.bundle_token,
+    reference_files: preview.reference_files,
+    commands: preview.commands,
+    ignored_scripts: preview.ignored_scripts,
+    total_package_chars: preview.total_package_chars,
+    discovered_skills: preview.discovered_skills,
+  };
+}
+
+/** 格式化较长字数为紧凑可读中文（如 `3280 字`、`2.4 万字`）。 */
+export function formatCompactCharCount(chars: number): string {
+  const safe = Number.isFinite(chars) ? Math.max(0, Math.round(chars)) : 0;
+  if (safe >= 10000) {
+    return `${(safe / 10000).toFixed(1)} 万字`;
+  }
+  return `${safe} 字`;
+}
+
+/** 提取参考文档相对路径的短文件名（如 `references/xingce.md` → `xingce.md`）。 */
+export function formatSkillReferenceName(refPath: string): string {
+  const cleaned = refPath.replace(/\\/g, '/').trim();
+  const parts = cleaned.split('/').filter(Boolean);
+  return parts.length > 0 ? parts[parts.length - 1] : cleaned;
+}
+
+/** 聚合目标下已激活 Skill（最多 2 个）的全部斜杠命令，去重保序。 */
+export function collectActiveSkillCommands(
+  goalSkills: GoalSkillOut[],
+): ActiveSkillCommandItem[] {
+  const seen = new Set<string>();
+  const result: ActiveSkillCommandItem[] = [];
+  const enabledSkills = goalSkills
+    .filter((item) => item.enabled)
+    .slice(0, SKILL_ACTIVE_LIMIT);
+
+  for (const binding of enabledSkills) {
+    const cmds = binding.skill.commands ?? [];
+    for (const cmd of cmds) {
+      const cleanName = cmd.name.trim();
+      if (!cleanName) continue;
+      const key = cleanName.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push({
+        name: cleanName,
+        description: cmd.description ?? '',
+        skillId: binding.skill.id,
+        skillName: binding.skill.name,
+      });
+    }
+  }
+  return result;
+}
+
+/**
+ * 解析输入框开头正在键入的 `/` 命令联想关键词：
+ * - 仅在光标/输入内容以 `/` 开头且尚未包含空格或换行时触发（如 `/`、`/kao`、`/行测`）；
+ * - 输入 `/install https://...` 或 `/kaogong-xingce 题目` 时返回 null，绝不干扰正常发送或快捷安装。
+ */
+export function parseLeadingSlashQuery(draft: string): string | null {
+  if (!draft.startsWith('/')) return null;
+  if (/\s/.test(draft)) return null;
+  return draft.slice(1).trim().toLowerCase();
+}
+
+/** 按命令名与中文说明即时过滤斜杠命令清单。 */
+export function filterSkillCommands(
+  commands: ActiveSkillCommandItem[],
+  query: string,
+): ActiveSkillCommandItem[] {
+  if (!query) return commands;
+  const q = query.toLowerCase();
+  return commands.filter(
+    (cmd) =>
+      cmd.name.toLowerCase().includes(q) || cmd.description.toLowerCase().includes(q),
+  );
+}
+
+/**
+ * 选中斜杠命令后将其写入输入框（末尾补空格）：
+ * - 空内容或正在键入 `/xxx` → 替换为 `/cmdName `；
+ * - 已带前导 `/oldCmd 后续文本` → 替换为 `/cmdName 后续文本`；
+ * - 已有普通正文 → 自动前置 `/cmdName 原正文`。
+ */
+export function applySlashCommandToDraft(currentDraft: string, commandName: string): string {
+  const prefix = `/${commandName} `;
+  if (!currentDraft.trim()) {
+    return prefix;
+  }
+  if (/^\/[^\s]*$/.test(currentDraft)) {
+    return prefix;
+  }
+  const existingCmdMatch = /^\/[A-Za-z0-9_-]+\s+(.*)$/s.exec(currentDraft);
+  if (existingCmdMatch) {
+    return `${prefix}${existingCmdMatch[1]}`;
+  }
+  return `${prefix}${currentDraft.trimStart()}`;
 }

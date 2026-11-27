@@ -22,6 +22,10 @@ export interface CopilotChatMessage {
   latencyMs?: number;
   /** AI 回复专属：本轮后端实际注入的上下文说明 */
   contextUsed?: string;
+  /** AI 回复专属：本轮命中的 Skill 斜杠命令名（不含前导 `/`） */
+  activeCommand?: string;
+  /** AI 回复专属：本轮实际预加载或 AI 自主翻阅的参考文档相对路径 */
+  skillReferencesUsed?: string[];
   /** 该轮提问是否发送失败（失败消息保留展示但不混入后续正常 history） */
   failed?: boolean;
 }

@@ -22,8 +22,11 @@ import {
   AlertCircle,
   ArrowUpRight,
   BookMarked,
+  BookOpen,
   Brain,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Compass,
   Copy,
@@ -31,6 +34,7 @@ import {
   Eraser,
   Lightbulb,
   Loader2,
+  Package,
   PenLine,
   Plus,
   Puzzle,
@@ -42,6 +46,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Target,
+  Terminal,
   Unlink,
   Upload,
   X,
@@ -59,8 +64,14 @@ import {
 import type { SkillImportChannel } from '@/components/skills/SkillImportPanel';
 import { SkillPreviewConfirmCard } from '@/components/skills/SkillPreviewConfirmCard';
 import {
+  applySlashCommandToDraft,
+  collectActiveSkillCommands,
   detectChatSkillInstallCommand,
+  filterSkillCommands,
+  formatSkillReferenceName,
   getSkillSourceLabel,
+  parseLeadingSlashQuery,
+  skillPreviewToDraft,
   type SkillDraftData,
 } from '@/components/skills/skillUtils';
 import {
@@ -80,6 +91,7 @@ import {
   type SkillOut,
 } from '@/types/api';
 import '@/components/copilot/copilot.css';
+import '@/components/skills/skills.css';
 
 export interface CopilotChatViewProps {
   /** 当前活跃学习目标列表（来自父页统一加载） */
@@ -107,6 +119,7 @@ interface FailedTurnState {
 
 const MAX_MESSAGE_LENGTH = 4000;
 const ARCHIVE_LIMIT = 30;
+const QUICK_COMMANDS_COLLAPSED_LIMIT = 6;
 
 /** 空会话 3 个高价值引导卡片（拒绝废话模板，直击理解卡点、主动检验与微行动起步）。 */
 const STARTER_PROMPTS = [
@@ -301,6 +314,12 @@ export function CopilotChatView({
   } | null>(null);
   const [quickInstallDraft, setQuickInstallDraft] = useState<SkillDraftData | null>(null);
 
+  // ---------------- V2.1 Skill 斜杠命令联想与快捷模式条状态 ----------------
+  const [showAllQuickCommands, setShowAllQuickCommands] = useState<boolean>(false);
+  const [slashActiveIdx, setSlashActiveIdx] = useState<number>(0);
+  const [slashDismissed, setSlashDismissed] = useState<boolean>(false);
+  const slashListRef = useRef<HTMLDivElement | null>(null);
+
   // ---------------- 右栏：离线认知卡档案库状态 ----------------
   const [reflections, setReflections] = useState<ReflectionOut[]>([]);
   const [reflectionsLoading, setReflectionsLoading] = useState<boolean>(true);
@@ -415,6 +434,67 @@ export function CopilotChatView({
     [goalSkills],
   );
 
+  const activeSkillCommands = useMemo(
+    () => collectActiveSkillCommands(goalSkills),
+    [goalSkills],
+  );
+
+  const hasMultipleCommandSkills = useMemo(() => {
+    const ids = new Set(activeSkillCommands.map((item) => item.skillId));
+    return ids.size > 1;
+  }, [activeSkillCommands]);
+
+  const leadingSlashQuery = useMemo(() => parseLeadingSlashQuery(draft), [draft]);
+
+  const matchedSlashCommands = useMemo(
+    () =>
+      leadingSlashQuery !== null
+        ? filterSkillCommands(activeSkillCommands, leadingSlashQuery)
+        : [],
+    [activeSkillCommands, leadingSlashQuery],
+  );
+
+  const slashPopoverOpen =
+    leadingSlashQuery !== null &&
+    !slashDismissed &&
+    matchedSlashCommands.length > 0 &&
+    !sending &&
+    !quickFetchingSkill;
+
+  // 目标切换时收起展开的快捷命令条
+  useEffect(() => {
+    setShowAllQuickCommands(false);
+    setSlashDismissed(false);
+    setSlashActiveIdx(0);
+  }, [selectedGoalId]);
+
+  // 输入或联想候选变动时复位高亮索引
+  useEffect(() => {
+    setSlashActiveIdx(0);
+  }, [leadingSlashQuery, matchedSlashCommands.length]);
+
+  // 键盘上下移动时将高亮项平稳滚入可视区域
+  useEffect(() => {
+    if (!slashPopoverOpen || !slashListRef.current) return;
+    const activeEl = slashListRef.current.querySelector<HTMLElement>(
+      `[data-slash-idx="${slashActiveIdx}"]`,
+    );
+    activeEl?.scrollIntoView({ block: 'nearest' });
+  }, [slashActiveIdx, slashPopoverOpen]);
+
+  const handlePickSlashCommand = useCallback((commandName: string) => {
+    setDraft((prev) => applySlashCommandToDraft(prev, commandName));
+    setSlashDismissed(false);
+    setSlashActiveIdx(0);
+    window.setTimeout(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      const len = el.value.length;
+      el.setSelectionRange(len, len);
+    }, 0);
+  }, []);
+
   const inspectingSkill = useMemo(
     () =>
       inspectingSkillId !== null
@@ -465,15 +545,7 @@ export function CopilotChatView({
       const preview = await api.fetchGitSkill({ command_or_url: commandOrUrl });
       if (!mountedRef.current) return;
       setDraft('');
-      setQuickInstallDraft({
-        name: preview.name,
-        description: preview.description,
-        instructions: preview.instructions,
-        source_type: preview.source_type,
-        source_ref: preview.source_ref,
-        raw_char_count: preview.raw_char_count,
-        truncated: preview.truncated,
-      });
+      setQuickInstallDraft(skillPreviewToDraft(preview));
     } catch (error) {
       if (!mountedRef.current) return;
       setQuickFetchError({
@@ -510,6 +582,39 @@ export function CopilotChatView({
         }
       } else {
         showToast(`已将 Skill「${created.name}」保存到本地技能库`, 'success');
+      }
+    },
+    [activeGoals, fetchGoalSkills, messages.length, showToast],
+  );
+
+  /** 对话框多 Skill 仓库批量安装完成后的联动反馈。 */
+  const handleQuickBatchInstallSaved = useCallback(
+    (createdList: SkillOut[], boundCount: number, boundGoalId: number | null) => {
+      setQuickInstallDraft(null);
+      setQuickFetchError(null);
+      setContextUsedFromServer(null);
+      const total = createdList.length;
+
+      if (boundCount > 0 && boundGoalId !== null) {
+        const boundGoal = activeGoals.find((g) => g.id === boundGoalId);
+        const goalName = boundGoal?.title ?? '所选目标';
+        const remainder = total - boundCount;
+        if (remainder > 0) {
+          showToast(
+            `已批量安装 ${total} 个技能包（前 ${boundCount} 个已绑定至目标《${goalName}》，其余 ${remainder} 个已存入本地技能库）`,
+            'success',
+          );
+        } else {
+          showToast(`已批量安装 ${total} 个技能包并绑定至目标《${goalName}》`, 'success');
+        }
+
+        if (selectedGoalIdRef.current === boundGoalId) {
+          void fetchGoalSkills(boundGoalId);
+        } else if (selectedGoalIdRef.current === null && messages.length === 0) {
+          setSelectedGoalId(boundGoalId);
+        }
+      } else {
+        showToast(`已批量保存 ${total} 个技能包到本地技能库`, 'success');
       }
     },
     [activeGoals, fetchGoalSkills, messages.length, showToast],
@@ -682,6 +787,11 @@ export function CopilotChatView({
           totalTokens: res.total_tokens,
           latencyMs: res.latency_ms,
           contextUsed: res.context_used,
+          activeCommand: res.active_command || undefined,
+          skillReferencesUsed:
+            res.skill_references_used && res.skill_references_used.length > 0
+              ? res.skill_references_used
+              : undefined,
         };
 
         setMessages((prev) => [...prev, assistantMsg]);
@@ -746,6 +856,36 @@ export function CopilotChatView({
 
   const handleTextareaKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return;
+
+    if (slashPopoverOpen) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        setSlashActiveIdx((prev) => (prev + 1) % matchedSlashCommands.length);
+        return;
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        setSlashActiveIdx(
+          (prev) => (prev - 1 + matchedSlashCommands.length) % matchedSlashCommands.length,
+        );
+        return;
+      }
+      if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
+        event.preventDefault();
+        const picked =
+          matchedSlashCommands[Math.min(slashActiveIdx, matchedSlashCommands.length - 1)];
+        if (picked) {
+          handlePickSlashCommand(picked.name);
+        }
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setSlashDismissed(true);
+        return;
+      }
+    }
+
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       handleSubmitDraft();
@@ -1045,16 +1185,33 @@ export function CopilotChatView({
                   >
                     {getSkillSourceLabel(inspectingSkill.source_type)}
                   </span>
-                  <span
-                    className="font-[family-name:var(--font-mono)] text-[10.5px] tabular-nums"
-                    style={{
-                      color: inspectingSkill.needs_condense
-                        ? 'var(--status-off)'
-                        : 'var(--text-muted)',
-                    }}
-                  >
-                    {inspectingSkill.char_count} 字
-                  </span>
+                  {inspectingSkill.is_bundle ? (
+                    <span
+                      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
+                      style={{
+                        backgroundColor: 'var(--accent-soft)',
+                        border: '1px solid var(--accent-border)',
+                        color: 'var(--accent)',
+                      }}
+                    >
+                      <Package className="h-3 w-3 shrink-0" strokeWidth={2} />
+                      <span>
+                        完整包 · {inspectingSkill.reference_count} 份参考 ·{' '}
+                        {inspectingSkill.command_count} 命令
+                      </span>
+                    </span>
+                  ) : (
+                    <span
+                      className="font-[family-name:var(--font-mono)] text-[10.5px] tabular-nums"
+                      style={{
+                        color: inspectingSkill.needs_condense
+                          ? 'var(--status-off)'
+                          : 'var(--text-muted)',
+                      }}
+                    >
+                      {inspectingSkill.char_count} 字
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
@@ -1326,25 +1483,53 @@ export function CopilotChatView({
                         boxShadow: 'var(--shadow-xs)',
                       }}
                     >
-                      {/* AI 导师小标头 */}
+                      {/* AI 导师小标头 + 透明技能模式 / 已翻阅参考徽章 */}
                       <div
-                        className="flex items-center justify-between gap-2 px-4 py-2"
+                        className="flex flex-wrap items-center justify-between gap-2 px-4 py-2"
                         style={{
                           borderBottom: '1px solid var(--border-subtle)',
                           backgroundColor:
                             'color-mix(in srgb, var(--bg-surface-subtle) 50%, var(--bg-surface-elevated))',
                         }}
                       >
-                        <div className="inline-flex items-center gap-1.5 text-[length:var(--font-size-xs)] font-semibold">
-                          <Sparkles
-                            className="h-3.5 w-3.5"
-                            style={{ color: 'var(--accent)' }}
-                            strokeWidth={2}
-                          />
-                          <span style={{ color: 'var(--text-primary)' }}>AI 伴学导师</span>
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                          <div className="inline-flex shrink-0 items-center gap-1.5 text-[length:var(--font-size-xs)] font-semibold">
+                            <Sparkles
+                              className="h-3.5 w-3.5 shrink-0"
+                              style={{ color: 'var(--accent)' }}
+                              strokeWidth={2}
+                            />
+                            <span style={{ color: 'var(--text-primary)' }}>AI 伴学导师</span>
+                          </div>
+
+                          {msg.activeCommand && (
+                            <span
+                              className="skill-mode-badge inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-2 py-0.5 font-[family-name:var(--font-mono)] text-[10.5px] font-semibold"
+                              title={`本次启用斜杠命令 /${msg.activeCommand}`}
+                            >
+                              <Terminal className="h-2.5 w-2.5 shrink-0" strokeWidth={2} />
+                              <span>模式 /{msg.activeCommand}</span>
+                            </span>
+                          )}
+
+                          {msg.skillReferencesUsed && msg.skillReferencesUsed.length > 0 && (
+                            <span
+                              className="skill-ref-badge inline-flex max-w-full items-center gap-1 px-2 py-0.5 text-[10.5px] font-medium"
+                              title={`本轮按需翻阅参考：${msg.skillReferencesUsed.join('、')}`}
+                            >
+                              <BookOpen className="h-2.5 w-2.5 shrink-0" strokeWidth={2} />
+                              <span className="truncate">
+                                已翻阅参考：
+                                {msg.skillReferencesUsed
+                                  .map(formatSkillReferenceName)
+                                  .join('、')}
+                              </span>
+                            </span>
+                          )}
                         </div>
+
                         <span
-                          className="text-[11px] tabular-nums"
+                          className="shrink-0 text-[11px] tabular-nums"
                           style={{ color: 'var(--text-muted)' }}
                         >
                           {msg.createdAt}
@@ -1620,76 +1805,227 @@ export function CopilotChatView({
             </div>
           )}
 
-          <div
-            className="copilot-focus-ring flex items-end gap-2 px-3 py-2"
-            style={{
-              borderRadius: 'var(--radius-md)',
-              backgroundColor: 'var(--bg-surface-elevated)',
-              border: '1px solid var(--border-default)',
-            }}
-          >
-            <textarea
-              ref={textareaRef}
-              rows={1}
-              value={draft}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                if (quickFetchError) setQuickFetchError(null);
-              }}
-              onKeyDown={handleTextareaKeyDown}
-              disabled={sending || quickFetchingSkill}
-              maxLength={MAX_MESSAGE_LENGTH}
-              placeholder={
-                selectedGoal
-                  ? `围绕「${selectedGoal.title}」提问，或粘贴 GitHub 链接 / /install 安装 Skill…`
-                  : '输入想弄懂的概念或卡点，也可直接粘贴 GitHub 链接 / /install 安装 Skill…'
-              }
-              aria-label="输入伴学提问或 Skill 安装指令"
-              className="max-h-[136px] min-h-[26px] flex-1 resize-none border-0 bg-transparent py-1 text-[length:var(--font-size-sm)] leading-relaxed outline-none disabled:opacity-60"
-              style={{ color: 'var(--text-primary)' }}
-            />
+          {/* 完整技能包快捷模式胶囊条（默认展示前 6 个 + 展开全部） */}
+          {activeSkillCommands.length > 0 && (
+            <div
+              aria-label="已激活技能快捷斜杠命令"
+              className="flex flex-wrap items-center gap-1.5"
+            >
+              <span
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] font-medium"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <Terminal className="h-3 w-3 shrink-0" style={{ color: 'var(--accent)' }} strokeWidth={2} />
+                <span>快捷模式</span>
+              </span>
 
-            <button
-              type="button"
-              onClick={handleSubmitDraft}
-              disabled={sending || quickFetchingSkill || !draft.trim()}
-              aria-label={detectedSkillCmd ? '安全拉取 Skill 预览' : '发送提问'}
-              className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-3.5 text-[length:var(--font-size-xs)] font-semibold transition-opacity hover:opacity-92 disabled:cursor-not-allowed disabled:opacity-45"
+              {(showAllQuickCommands
+                ? activeSkillCommands
+                : activeSkillCommands.slice(0, QUICK_COMMANDS_COLLAPSED_LIMIT)
+              ).map((cmd) => (
+                <button
+                  key={cmd.name}
+                  type="button"
+                  disabled={sending || quickFetchingSkill}
+                  onClick={() => handlePickSlashCommand(cmd.name)}
+                  title={cmd.description ? `/${cmd.name} · ${cmd.description}` : `/${cmd.name}`}
+                  className="skill-cmd-chip inline-flex cursor-pointer items-center px-2 py-0.5 font-[family-name:var(--font-mono)] text-[11px] font-medium"
+                >
+                  /{cmd.name}
+                </button>
+              ))}
+
+              {activeSkillCommands.length > QUICK_COMMANDS_COLLAPSED_LIMIT && (
+                <button
+                  type="button"
+                  disabled={sending || quickFetchingSkill}
+                  onClick={() => setShowAllQuickCommands((prev) => !prev)}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 whitespace-nowrap px-2 py-0.5 text-[11px] font-semibold transition-colors hover:bg-[var(--bg-hover)]"
+                  style={{
+                    borderRadius: 'var(--radius-pill)',
+                    color: 'var(--accent)',
+                  }}
+                >
+                  <span>
+                    {showAllQuickCommands
+                      ? '收起'
+                      : `展开全部 (${activeSkillCommands.length})`}
+                  </span>
+                  {showAllQuickCommands ? (
+                    <ChevronUp className="h-3 w-3 shrink-0" />
+                  ) : (
+                    <ChevronDown className="h-3 w-3 shrink-0" />
+                  )}
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* 输入框外层容器（承载向上弹起的 `/` 斜杠命令实时联想浮层） */}
+          <div className="relative">
+            {slashPopoverOpen && (
+              <div
+                role="listbox"
+                aria-label="技能斜杠命令联想"
+                className="skill-slash-popover absolute right-0 bottom-full left-0 z-30 mb-2 overflow-hidden"
+              >
+                <div
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-[11px]"
+                  style={{
+                    borderBottom: '1px solid var(--border-subtle)',
+                    backgroundColor: 'var(--bg-surface-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <span className="inline-flex items-center gap-1.5 font-semibold">
+                    <Terminal
+                      className="h-3 w-3 shrink-0"
+                      style={{ color: 'var(--accent)' }}
+                      strokeWidth={2}
+                    />
+                    <span>技能斜杠命令 ({matchedSlashCommands.length})</span>
+                  </span>
+                  <span
+                    className="shrink-0 whitespace-nowrap font-[family-name:var(--font-mono)] text-[10.5px]"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    ↑↓ 选择 · Tab/Enter 补全 · Esc 关闭
+                  </span>
+                </div>
+
+                <div
+                  ref={slashListRef}
+                  className="flex max-h-[220px] flex-col gap-0.5 overflow-y-auto p-1.5"
+                >
+                  {matchedSlashCommands.map((cmd, idx) => {
+                    const active = idx === Math.min(slashActiveIdx, matchedSlashCommands.length - 1);
+                    return (
+                      <button
+                        key={cmd.name}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        data-slash-idx={idx}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onMouseEnter={() => setSlashActiveIdx(idx)}
+                        onClick={() => handlePickSlashCommand(cmd.name)}
+                        className={`skill-slash-item flex w-full cursor-pointer items-center justify-between gap-3 px-2.5 py-2 text-left ${
+                          active ? 'skill-slash-item--active' : ''
+                        }`}
+                      >
+                        <div className="flex min-w-0 flex-1 items-baseline gap-2">
+                          <span
+                            className="shrink-0 whitespace-nowrap font-[family-name:var(--font-mono)] text-[length:var(--font-size-xs)] font-semibold"
+                            style={{ color: active ? 'var(--accent)' : 'var(--text-primary)' }}
+                          >
+                            /{cmd.name}
+                          </span>
+                          {cmd.description && (
+                            <span
+                              className="min-w-0 flex-1 truncate text-[11.5px]"
+                              style={{ color: 'var(--text-secondary)' }}
+                              title={cmd.description}
+                            >
+                              {cmd.description}
+                            </span>
+                          )}
+                        </div>
+                        {hasMultipleCommandSkills && (
+                          <span
+                            className="max-w-[110px] shrink-0 truncate rounded-full px-1.5 py-0.2 text-[10px]"
+                            style={{
+                              backgroundColor: 'var(--bg-surface-subtle)',
+                              color: 'var(--text-muted)',
+                            }}
+                          >
+                            {cmd.skillName}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div
+              className="copilot-focus-ring flex items-end gap-2 px-3 py-2"
               style={{
-                borderRadius: 'var(--radius-sm)',
-                backgroundColor: 'var(--accent)',
-                color: 'var(--text-on-accent)',
+                borderRadius: 'var(--radius-md)',
+                backgroundColor: 'var(--bg-surface-elevated)',
+                border: '1px solid var(--border-default)',
               }}
             >
-              {quickFetchingSkill ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2.2} />
-                  <span>拉取中</span>
-                </>
-              ) : sending ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2.2} />
-                  <span>思考中</span>
-                </>
-              ) : detectedSkillCmd ? (
-                <>
-                  <Download className="h-3.5 w-3.5" strokeWidth={2} />
-                  <span>拉取 Skill</span>
-                </>
-              ) : (
-                <>
-                  <Send className="h-3.5 w-3.5" strokeWidth={2} />
-                  <span>发送</span>
-                </>
-              )}
-            </button>
+              <textarea
+                ref={textareaRef}
+                rows={1}
+                value={draft}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  setSlashDismissed(false);
+                  if (quickFetchError) setQuickFetchError(null);
+                }}
+                onKeyDown={handleTextareaKeyDown}
+                disabled={sending || quickFetchingSkill}
+                maxLength={MAX_MESSAGE_LENGTH}
+                placeholder={
+                  activeSkillCommands.length > 0
+                    ? '输入 / 呼出技能斜杠命令，或直接提问 / 粘贴 GitHub 链接安装 Skill…'
+                    : selectedGoal
+                      ? `围绕「${selectedGoal.title}」提问，或粘贴 GitHub 链接 / /install 安装 Skill…`
+                      : '输入想弄懂的概念或卡点，也可直接粘贴 GitHub 链接 / /install 安装 Skill…'
+                }
+                aria-label="输入伴学提问或 Skill 安装指令"
+                className="max-h-[136px] min-h-[26px] flex-1 resize-none border-0 bg-transparent py-1 text-[length:var(--font-size-sm)] leading-relaxed outline-none disabled:opacity-60"
+                style={{ color: 'var(--text-primary)' }}
+              />
+
+              <button
+                type="button"
+                onClick={handleSubmitDraft}
+                disabled={sending || quickFetchingSkill || !draft.trim()}
+                aria-label={detectedSkillCmd ? '安全拉取 Skill 预览' : '发送提问'}
+                className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-3.5 text-[length:var(--font-size-xs)] font-semibold transition-opacity hover:opacity-92 disabled:cursor-not-allowed disabled:opacity-45"
+                style={{
+                  borderRadius: 'var(--radius-sm)',
+                  backgroundColor: 'var(--accent)',
+                  color: 'var(--text-on-accent)',
+                }}
+              >
+                {quickFetchingSkill ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2.2} />
+                    <span>拉取中</span>
+                  </>
+                ) : sending ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2.2} />
+                    <span>思考中</span>
+                  </>
+                ) : detectedSkillCmd ? (
+                  <>
+                    <Download className="h-3.5 w-3.5" strokeWidth={2} />
+                    <span>拉取 Skill</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="h-3.5 w-3.5" strokeWidth={2} />
+                    <span>发送</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
 
           <div
             className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px]"
             style={{ color: 'var(--text-muted)' }}
           >
-            <span>支持直接粘贴 GitHub Skill 链接或输入 /install 安装到当前目标 · Enter 发送</span>
+            <span>
+              {activeSkillCommands.length > 0
+                ? '输入 / 快速联想技能命令 · 支持直接粘贴 GitHub 完整技能包链接或 /install 安装 · Enter 发送'
+                : '支持直接粘贴 GitHub Skill 链接或输入 /install 安装到当前目标 · Enter 发送'}
+            </span>
             {draft.length > 3200 && (
               <span className="tabular-nums">
                 {draft.length} / {MAX_MESSAGE_LENGTH}
@@ -1984,6 +2320,7 @@ export function CopilotChatView({
           backLabel="取消安装"
           onBack={() => setQuickInstallDraft(null)}
           onSaved={handleQuickInstallSaved}
+          onBatchSaved={handleQuickBatchInstallSaved}
         />
       )}
     </div>

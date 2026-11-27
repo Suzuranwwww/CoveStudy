@@ -115,3 +115,134 @@
 [data-font-scale='large'] .skill-capsule-btn {
   min-height: 32px;
 }
+
+/* ==================== V2.1 Agent Skill 2.0 完整技能包与斜杠命令面板 ==================== */
+
+@keyframes skillPopoverRise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 完整包透明信息卡与多技能仓库面板 */
+.skill-bundle-card {
+  border-radius: var(--radius-md);
+  background-color: color-mix(in srgb, var(--accent-soft) 32%, var(--bg-surface));
+  border: 1px solid var(--accent-border);
+  box-shadow: var(--shadow-xs);
+}
+
+.skill-bundle-stat {
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+/* 完整包只读文件树浏览器条目 */
+.skill-tree-item {
+  border-radius: var(--radius-xs);
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-primary);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.skill-tree-item:hover {
+  background-color: var(--bg-hover);
+}
+
+.skill-tree-item--active,
+.skill-tree-item--active:hover {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+/* `/` 斜杠命令联想浮层（向上轻盈弹起，适配三套皮肤） */
+.skill-slash-popover {
+  animation: skillPopoverRise var(--duration-fast) var(--ease-out) both;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-lg);
+}
+
+.skill-slash-item {
+  border-radius: var(--radius-xs);
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-primary);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.skill-slash-item:hover {
+  background-color: var(--bg-hover);
+}
+
+.skill-slash-item--active,
+.skill-slash-item--active:hover {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+/* 输入框上方快捷模式胶囊 */
+.skill-cmd-chip {
+  white-space: nowrap;
+  flex-shrink: 0;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.skill-cmd-chip:hover:not(:disabled) {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.skill-cmd-chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* AI 回复透明徽章（模式 /xxx 与 已翻阅参考） */
+.skill-mode-badge {
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+}
+
+.skill-ref-badge {
+  border-radius: var(--radius-pill);
+  background-color: var(--status-on-soft);
+  border: 1px solid var(--status-on-border);
+  color: var(--status-on);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skill-slash-popover {
+    animation: none;
+  }
+}
+
+[data-font-scale='large'] .skill-cmd-chip {
+  font-size: 12.5px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+}

@@ -17,10 +17,13 @@ import {
   AppWindow,
   Bookmark,
   BookmarkPlus,
+  BookOpen,
   Brain,
   Camera,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Columns2,
   Compass,
@@ -52,6 +55,7 @@ import {
   Sparkles,
   Square,
   Target,
+  Terminal,
   Timer,
   Trash2,
   Unlink,
@@ -65,6 +69,13 @@ import {
   formatClockMMSS,
   parseLocalDateTime,
 } from '@/components/focus/focusUtils';
+import {
+  applySlashCommandToDraft,
+  collectActiveSkillCommands,
+  filterSkillCommands,
+  formatSkillReferenceName,
+  parseLeadingSlashQuery,
+} from '@/components/skills/skillUtils';
 import {
   LiveSummaryModal,
   type CapturedBoardImage,
@@ -133,6 +144,8 @@ interface DockChatMessage {
   content: string;
   imageThumb?: string;
   contextUsed?: string;
+  activeCommand?: string;
+  skillReferencesUsed?: string[];
   totalTokens?: number;
   latencyMs?: number;
   savedToNote?: boolean;
@@ -501,6 +514,13 @@ export function DockCompanionView({
   const fileUploadRef = useRef<HTMLInputElement | null>(null);
   const goalSkillsSeqRef = useRef<number>(0);
 
+  // V2.1 贴边窄屏 `/` 斜杠命令联想与极简下拉选单状态
+  const [dockCmdMenuOpen, setDockCmdMenuOpen] = useState<boolean>(false);
+  const [dockSlashDismissed, setDockSlashDismissed] = useState<boolean>(false);
+  const [dockSlashActiveIdx, setDockSlashActiveIdx] = useState<number>(0);
+  const dockComposerRef = useRef<HTMLDivElement | null>(null);
+  const dockSlashListRef = useRef<HTMLDivElement | null>(null);
+
   // Phase 3 · T3.2d 伴学联动条：通用外部软件无感并排 + 抓左窗图库（内存最多留 2 张）
   const [boundWindow, setBoundWindow] = useState<BoundExternalWindow | null>(null);
   const [windowPickerOpen, setWindowPickerOpen] = useState<boolean>(false);
@@ -681,10 +701,13 @@ export function DockCompanionView({
       });
   }, [selectedResource?.id]);
 
-  // 伴学 AI 目标绑定变化时探测该目标激活的 V1.6 专属 Skill
+  // 伴学 AI 目标绑定变化时探测该目标激活的 V1.6 / V2.1 专属 Skill
   useEffect(() => {
     const seq = ++goalSkillsSeqRef.current;
     const gid = selectedGoalId ? Number(selectedGoalId) : null;
+    setDockCmdMenuOpen(false);
+    setDockSlashDismissed(false);
+    setDockSlashActiveIdx(0);
     if (!gid) {
       setActiveGoalSkills([]);
       return;
@@ -702,6 +725,85 @@ export function DockCompanionView({
         }
       });
   }, [selectedGoalId]);
+
+  const activeSkillCommands = useMemo(
+    () => collectActiveSkillCommands(activeGoalSkills),
+    [activeGoalSkills],
+  );
+
+  const dockLeadingSlashQuery = useMemo(
+    () => parseLeadingSlashQuery(chatInput),
+    [chatInput],
+  );
+
+  const dockMatchedCommands = useMemo(() => {
+    if (dockLeadingSlashQuery !== null) {
+      return filterSkillCommands(activeSkillCommands, dockLeadingSlashQuery);
+    }
+    return activeSkillCommands;
+  }, [activeSkillCommands, dockLeadingSlashQuery]);
+
+  const dockSlashAutoOpen =
+    dockLeadingSlashQuery !== null &&
+    !dockSlashDismissed &&
+    dockMatchedCommands.length > 0 &&
+    !sendingChat;
+
+  const dockCommandPopoverVisible =
+    activeSkillCommands.length > 0 &&
+    !sendingChat &&
+    (dockCmdMenuOpen || dockSlashAutoOpen);
+
+  useEffect(() => {
+    setDockSlashActiveIdx(0);
+  }, [dockLeadingSlashQuery, dockMatchedCommands.length, dockCmdMenuOpen]);
+
+  useEffect(() => {
+    if (!dockCommandPopoverVisible || !dockSlashListRef.current) return;
+    const activeEl = dockSlashListRef.current.querySelector<HTMLElement>(
+      `[data-dock-slash-idx="${dockSlashActiveIdx}"]`,
+    );
+    activeEl?.scrollIntoView({ block: 'nearest' });
+  }, [dockCommandPopoverVisible, dockSlashActiveIdx]);
+
+  // 点击外部或按 Escape 收起贴边快捷命令选单
+  useEffect(() => {
+    if (!dockCmdMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (
+        dockComposerRef.current &&
+        event.target instanceof Node &&
+        !dockComposerRef.current.contains(event.target)
+      ) {
+        setDockCmdMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setDockCmdMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [dockCmdMenuOpen]);
+
+  const handlePickDockSlashCommand = useCallback((commandName: string) => {
+    setChatInput((prev) => applySlashCommandToDraft(prev, commandName));
+    setDockCmdMenuOpen(false);
+    setDockSlashDismissed(false);
+    setDockSlashActiveIdx(0);
+    window.setTimeout(() => {
+      const el = chatInputRef.current;
+      if (!el) return;
+      el.focus();
+      const len = el.value.length;
+      el.setSelectionRange(len, len);
+    }, 0);
+  }, []);
 
   useEffect(() => {
     chatListEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -1308,10 +1410,15 @@ export function DockCompanionView({
       const imageToSend = forceTextOnly ? null : attachedImage;
       const goalIdNum = selectedGoalId ? Number(selectedGoalId) : null;
 
-      const historyPayload: AiChatMessageIn[] = chatMessages.slice(-6).map((m) => ({
-        role: m.role,
-        content: m.content.slice(0, 600),
-      }));
+      const hasBundleSkill = activeGoalSkills.some((item) => item.skill.is_bundle);
+      const historyLimit = hasBundleSkill ? 8 : 6;
+      const historyCharLimit = hasBundleSkill ? 1800 : 600;
+      const historyPayload: AiChatMessageIn[] = chatMessages
+        .slice(-historyLimit)
+        .map((m) => ({
+          role: m.role,
+          content: m.content.slice(0, historyCharLimit),
+        }));
 
       const userMsg: DockChatMessage = {
         id: `du-${Date.now()}`,
@@ -1322,6 +1429,8 @@ export function DockCompanionView({
 
       setChatMessages((prev) => [...prev, userMsg]);
       setChatInput('');
+      setDockCmdMenuOpen(false);
+      setDockSlashDismissed(false);
       setChatError(null);
       if (imageToSend) {
         setAttachedImage(null);
@@ -1342,6 +1451,11 @@ export function DockCompanionView({
           role: 'assistant',
           content: res.reply,
           contextUsed: res.context_used,
+          activeCommand: res.active_command || undefined,
+          skillReferencesUsed:
+            res.skill_references_used && res.skill_references_used.length > 0
+              ? res.skill_references_used
+              : undefined,
           totalTokens: res.total_tokens,
           latencyMs: res.latency_ms,
         };
@@ -1359,6 +1473,7 @@ export function DockCompanionView({
       }
     },
     [
+      activeGoalSkills,
       attachedImage,
       chatMessages,
       isLlmOff,
@@ -2898,6 +3013,35 @@ export function DockCompanionView({
                     </div>
                   ) : (
                     <div className="dock-card w-full p-2.5">
+                      {(msg.activeCommand ||
+                        (msg.skillReferencesUsed && msg.skillReferencesUsed.length > 0)) && (
+                        <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-1">
+                          {msg.activeCommand && (
+                            <span
+                              className="dock-skill-mode-badge"
+                              title={`本次启用斜杠命令 /${msg.activeCommand}`}
+                            >
+                              <Terminal className="h-2.5 w-2.5 shrink-0" strokeWidth={2} />
+                              <span className="truncate">模式 /{msg.activeCommand}</span>
+                            </span>
+                          )}
+                          {msg.skillReferencesUsed && msg.skillReferencesUsed.length > 0 && (
+                            <span
+                              className="dock-skill-ref-badge"
+                              title={`本轮按需翻阅参考：${msg.skillReferencesUsed.join('、')}`}
+                            >
+                              <BookOpen className="h-2.5 w-2.5 shrink-0" strokeWidth={2} />
+                              <span className="truncate">
+                                已翻阅参考：
+                                {msg.skillReferencesUsed
+                                  .map(formatSkillReferenceName)
+                                  .join('、')}
+                              </span>
+                            </span>
+                          )}
+                        </div>
+                      )}
+
                       <div
                         data-selectable="true"
                         className="dock-ai-body whitespace-pre-wrap break-words text-[length:var(--font-size-xs)] leading-relaxed"
@@ -3043,14 +3187,133 @@ export function DockCompanionView({
           )}
         </div>
 
-        {/* 底部截图预览 + 输入框 + 上传与发送按钮 */}
+        {/* 底部截图预览 + 单行快捷模式按钮 + `/` 联想浮层 + 输入框 */}
         <div
-          className="flex flex-col gap-2 p-2.5"
+          ref={dockComposerRef}
+          className="relative flex flex-col gap-2 p-2.5"
           style={{
             borderTop: '1px solid var(--border-subtle)',
             backgroundColor: 'var(--bg-surface)',
           }}
         >
+          {/* 380px 贴边窄屏向上弹起的 `/` 命令选单与联想浮层（零横向溢出） */}
+          {dockCommandPopoverVisible && (
+            <div
+              role="listbox"
+              aria-label="贴边伴学技能斜杠命令"
+              className="dock-slash-popover dock-reveal"
+            >
+              <div
+                className="flex shrink-0 items-center justify-between gap-2 px-2.5 py-1.5"
+                style={{
+                  borderBottom: '1px solid var(--border-subtle)',
+                  backgroundColor: 'var(--bg-surface-subtle)',
+                }}
+              >
+                <span className="inline-flex min-w-0 items-center gap-1 truncate text-[11px] font-semibold">
+                  <Terminal
+                    className="h-3 w-3 shrink-0"
+                    style={{ color: 'var(--accent)' }}
+                    strokeWidth={2}
+                  />
+                  <span className="truncate">
+                    {dockSlashAutoOpen
+                      ? `匹配命令 (${dockMatchedCommands.length})`
+                      : `技能斜杠命令 (${activeSkillCommands.length})`}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setDockCmdMenuOpen(false);
+                    setDockSlashDismissed(true);
+                  }}
+                  aria-label="关闭命令列表"
+                  className="dock-mini-icon-btn"
+                >
+                  <X className="h-3 w-3" strokeWidth={2} />
+                </button>
+              </div>
+
+              <div
+                ref={dockSlashListRef}
+                className="flex flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden p-1.5"
+              >
+                {(dockSlashAutoOpen ? dockMatchedCommands : activeSkillCommands).map(
+                  (cmd, idx, list) => {
+                    const active = idx === Math.min(dockSlashActiveIdx, list.length - 1);
+                    return (
+                      <button
+                        key={cmd.name}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        data-dock-slash-idx={idx}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onMouseEnter={() => setDockSlashActiveIdx(idx)}
+                        onClick={() => handlePickDockSlashCommand(cmd.name)}
+                        className={`dock-slash-item ${active ? 'dock-slash-item--active' : ''}`}
+                      >
+                        <span
+                          className="truncate font-[family-name:var(--font-mono)] text-[11.5px] font-semibold"
+                          style={{ color: active ? 'var(--accent)' : 'var(--text-primary)' }}
+                        >
+                          /{cmd.name}
+                        </span>
+                        {cmd.description && (
+                          <span
+                            className="truncate text-[10.5px]"
+                            style={{ color: 'var(--text-secondary)' }}
+                            title={cmd.description}
+                          >
+                            {cmd.description}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  },
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 存在可用斜杠命令时：380px 单行极简「/ 模式 (N)」入口，绝不撑宽 */}
+          {activeSkillCommands.length > 0 && (
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <button
+                type="button"
+                disabled={sendingChat}
+                aria-expanded={dockCommandPopoverVisible}
+                onClick={() => {
+                  if (dockCommandPopoverVisible) {
+                    setDockCmdMenuOpen(false);
+                    setDockSlashDismissed(true);
+                  } else {
+                    setDockSlashDismissed(false);
+                    setDockCmdMenuOpen(true);
+                  }
+                }}
+                className={`dock-link-btn shrink-0 ${
+                  dockCommandPopoverVisible ? 'dock-link-btn--active' : ''
+                }`}
+              >
+                <Terminal className="h-3 w-3 shrink-0" strokeWidth={2} />
+                <span>/ 模式 ({activeSkillCommands.length})</span>
+                {dockCommandPopoverVisible ? (
+                  <ChevronDown className="h-3 w-3 shrink-0" />
+                ) : (
+                  <ChevronUp className="h-3 w-3 shrink-0" />
+                )}
+              </button>
+              <span
+                className="min-w-0 flex-1 truncate text-right text-[10.5px]"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                敲 / 快速联想命令
+              </span>
+            </div>
+          )}
           {/* 截图缩略图预览卡 */}
           {(attachedImage || compressingImage) && (
             <div
@@ -3171,8 +3434,49 @@ export function DockCompanionView({
               ref={chatInputRef}
               rows={2}
               value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
+              onChange={(e) => {
+                setChatInput(e.target.value);
+                setDockSlashDismissed(false);
+                if (dockCmdMenuOpen && !e.target.value.startsWith('/')) {
+                  setDockCmdMenuOpen(false);
+                }
+              }}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (dockCommandPopoverVisible) {
+                  const activeList = dockSlashAutoOpen
+                    ? dockMatchedCommands
+                    : activeSkillCommands;
+                  if (activeList.length > 0) {
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setDockSlashActiveIdx((prev) => (prev + 1) % activeList.length);
+                      return;
+                    }
+                    if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      setDockSlashActiveIdx(
+                        (prev) => (prev - 1 + activeList.length) % activeList.length,
+                      );
+                      return;
+                    }
+                    if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+                      e.preventDefault();
+                      const picked =
+                        activeList[Math.min(dockSlashActiveIdx, activeList.length - 1)];
+                      if (picked) {
+                        handlePickDockSlashCommand(picked.name);
+                      }
+                      return;
+                    }
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setDockCmdMenuOpen(false);
+                      setDockSlashDismissed(true);
+                      return;
+                    }
+                  }
+                }
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
                   void handleSendChat(chatInput);
@@ -3181,7 +3485,9 @@ export function DockCompanionView({
               placeholder={
                 attachedImage
                   ? '针对这张截图发问…（Enter 发送）'
-                  : '输入疑问，或按 Ctrl+V 贴图直问…'
+                  : activeSkillCommands.length > 0
+                    ? '输入 / 呼出模式命令，或 Ctrl+V 贴图直问…'
+                    : '输入疑问，或按 Ctrl+V 贴图直问…'
               }
               className="dock-control dock-input-area min-h-[44px] flex-1 resize-none px-2.5 py-1.5 text-[length:var(--font-size-xs)] leading-relaxed"
             />

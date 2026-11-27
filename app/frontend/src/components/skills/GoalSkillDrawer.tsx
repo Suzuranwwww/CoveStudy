@@ -18,9 +18,11 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  FolderOpen,
   Layers,
   Link2,
   Loader2,
+  Package,
   Pencil,
   Plus,
   Puzzle,
@@ -41,8 +43,10 @@ import {
   SkillImportPanel,
   type SkillImportChannel,
 } from '@/components/skills/SkillImportPanel';
+import { SkillPackageBrowser } from '@/components/skills/SkillPackageBrowser';
 import { SkillPreviewConfirmCard } from '@/components/skills/SkillPreviewConfirmCard';
 import {
+  formatCompactCharCount,
   getSkillCharHealth,
   getSkillSourceLabel,
   type SkillDraftData,
@@ -118,6 +122,7 @@ export function GoalSkillDrawer({
 
   // 单项交互状态
   const [expandedSkillId, setExpandedSkillId] = useState<number | null>(null);
+  const [browsingBundleKey, setBrowsingBundleKey] = useState<string | null>(null);
   const [editState, setEditState] = useState<InlineEditState | null>(null);
   const [savingEdit, setSavingEdit] = useState<boolean>(false);
   const [condensingSkillId, setCondensingSkillId] = useState<number | null>(null);
@@ -178,6 +183,7 @@ export function GoalSkillDrawer({
     setOfflineCondenseSkillId(null);
     setConfirmDeleteId(null);
     setExpandedSkillId(null);
+    setBrowsingBundleKey(null);
     void fetchDrawerData(goal?.id ?? null);
   }, [open, goal?.id, initialView, initialChannel, fetchDrawerData]);
 
@@ -296,6 +302,7 @@ export function GoalSkillDrawer({
   const startEditSkill = (skill: SkillOut, location: 'active' | 'library') => {
     if (isAnyBusy) return;
     setConfirmDeleteId(null);
+    setBrowsingBundleKey(null);
     setEditError(null);
     setOfflineCondenseSkillId(null);
     setEditState({
@@ -430,12 +437,41 @@ export function GoalSkillDrawer({
     onChanged();
   };
 
+  /** 多 Skill 仓库批量安装完成回调。 */
+  const handleBatchDraftSaved = async (
+    createdList: SkillOut[],
+    boundCount: number,
+    boundGoalId: number | null,
+  ) => {
+    setPendingDraft(null);
+    setActiveView('manage');
+    const total = createdList.length;
+    if (boundCount > 0 && goal && boundGoalId === goal.id) {
+      const remainder = total - boundCount;
+      if (remainder > 0) {
+        showToast(
+          `已批量安装 ${total} 个技能包（前 ${boundCount} 个已绑定至目标《${goal.title}》，其余 ${remainder} 个已存入本地技能库）`,
+          'success',
+        );
+      } else {
+        showToast(
+          `已批量安装 ${total} 个技能包并绑定至目标《${goal.title}》`,
+          'success',
+        );
+      }
+    } else {
+      showToast(`已批量保存 ${total} 个技能包到本地技能库`, 'success');
+    }
+    await fetchDrawerData(goal?.id ?? null);
+    onChanged();
+  };
+
   /** 渲染可复用的内联编辑器（用于已激活槽位卡片与本地技能库卡片）。 */
   const renderInlineEditor = (skill: SkillOut, location: 'active' | 'library') => {
     if (!editState || editState.skillId !== skill.id || editState.location !== location) return null;
     const count = editState.instructions.trim().length;
     const health = getSkillCharHealth(count);
-    const showCondenseBtn = count > SKILL_NEEDS_CONDENSE_CHARS;
+    const showCondenseBtn = !skill.is_bundle && count > SKILL_NEEDS_CONDENSE_CHARS;
     const isCondensingThis = condensingSkillId === skill.id;
 
     return (
@@ -834,6 +870,9 @@ export function GoalSkillDrawer({
                 targetGoalActiveCount={activeGoalSkills.length}
                 onBack={() => setPendingDraft(null)}
                 onSaved={(created, boundId) => void handleDraftSaved(created, boundId)}
+                onBatchSaved={(list, boundCount, boundId) =>
+                  void handleBatchDraftSaved(list, boundCount, boundId)
+                }
                 onBusyChange={setImportBusy}
               />
             ) : (
@@ -962,6 +1001,8 @@ export function GoalSkillDrawer({
                         const isEditing =
                           editState?.skillId === skill.id && editState.location === 'active';
                         const isExpanded = expandedSkillId === skill.id;
+                        const bundleKey = `active-${skill.id}`;
+                        const isBrowsingBundle = browsingBundleKey === bundleKey;
                         const isMutating = mutatingSkillId === skill.id;
                         const isCondensing = condensingSkillId === skill.id;
 
@@ -992,7 +1033,7 @@ export function GoalSkillDrawer({
                                     {skill.name}
                                   </h4>
                                   <span
-                                    className="rounded-full px-2 py-0.5 text-[10.5px] font-medium"
+                                    className="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-medium"
                                     style={{
                                       backgroundColor: 'var(--bg-surface)',
                                       border: '1px solid var(--border-subtle)',
@@ -1001,16 +1042,33 @@ export function GoalSkillDrawer({
                                   >
                                     {getSkillSourceLabel(skill.source_type)}
                                   </span>
-                                  <span
-                                    className="font-[family-name:var(--font-mono)] text-[10.5px] tabular-nums"
-                                    style={{
-                                      color: skill.needs_condense
-                                        ? 'var(--status-off)'
-                                        : 'var(--text-muted)',
-                                    }}
-                                  >
-                                    {skill.char_count} 字
-                                  </span>
+                                  {skill.is_bundle ? (
+                                    <span
+                                      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
+                                      style={{
+                                        backgroundColor: 'var(--accent-soft)',
+                                        border: '1px solid var(--accent-border)',
+                                        color: 'var(--accent)',
+                                      }}
+                                      title={`整包共 ${skill.total_package_chars || skill.char_count} 字`}
+                                    >
+                                      <Package className="h-3 w-3 shrink-0" strokeWidth={2} />
+                                      <span>
+                                        完整包 · {skill.reference_count} 份参考 · {skill.command_count} 命令
+                                      </span>
+                                    </span>
+                                  ) : (
+                                    <span
+                                      className="font-[family-name:var(--font-mono)] text-[10.5px] tabular-nums"
+                                      style={{
+                                        color: skill.needs_condense
+                                          ? 'var(--status-off)'
+                                          : 'var(--text-muted)',
+                                      }}
+                                    >
+                                      {skill.char_count} 字
+                                    </span>
+                                  )}
                                 </div>
 
                                 {skill.description && (
@@ -1045,29 +1103,60 @@ export function GoalSkillDrawer({
                               </button>
                             </div>
 
-                            {/* 超 2000 字温和提醒 + 操作行 */}
+                            {/* 操作行（完整包提供「查看资料包」；单文本保持「查看指令」与浓缩提示） */}
                             <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setExpandedSkillId((prev) =>
-                                      prev === skill.id ? null : skill.id,
-                                    )
-                                  }
-                                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap px-2 py-1 text-[11px] font-medium transition-colors hover:bg-[var(--bg-hover)]"
-                                  style={{
-                                    borderRadius: 'var(--radius-xs)',
-                                    color: 'var(--text-secondary)',
-                                  }}
-                                >
-                                  {isExpanded ? (
-                                    <ChevronUp className="h-3 w-3 shrink-0" />
-                                  ) : (
-                                    <ChevronDown className="h-3 w-3 shrink-0" />
-                                  )}
-                                  <span>{isExpanded ? '收起指令' : '查看指令'}</span>
-                                </button>
+                                {skill.is_bundle ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditState(null);
+                                      setBrowsingBundleKey((prev) =>
+                                        prev === bundleKey ? null : bundleKey,
+                                      );
+                                    }}
+                                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap px-2.5 py-1 text-[11px] font-semibold transition-colors hover:bg-[var(--bg-hover)]"
+                                    style={{
+                                      borderRadius: 'var(--radius-xs)',
+                                      backgroundColor: isBrowsingBundle
+                                        ? 'var(--accent-soft)'
+                                        : 'var(--bg-surface)',
+                                      border: `1px solid ${isBrowsingBundle ? 'var(--accent-border)' : 'var(--border-subtle)'}`,
+                                      color: isBrowsingBundle
+                                        ? 'var(--accent)'
+                                        : 'var(--text-primary)',
+                                    }}
+                                  >
+                                    <FolderOpen className="h-3 w-3 shrink-0" strokeWidth={2} />
+                                    <span>{isBrowsingBundle ? '收起资料包' : '查看资料包'}</span>
+                                    {isBrowsingBundle ? (
+                                      <ChevronUp className="h-3 w-3 shrink-0" />
+                                    ) : (
+                                      <ChevronDown className="h-3 w-3 shrink-0" />
+                                    )}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedSkillId((prev) =>
+                                        prev === skill.id ? null : skill.id,
+                                      )
+                                    }
+                                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap px-2 py-1 text-[11px] font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                                    style={{
+                                      borderRadius: 'var(--radius-xs)',
+                                      color: 'var(--text-secondary)',
+                                    }}
+                                  >
+                                    {isExpanded ? (
+                                      <ChevronUp className="h-3 w-3 shrink-0" />
+                                    ) : (
+                                      <ChevronDown className="h-3 w-3 shrink-0" />
+                                    )}
+                                    <span>{isExpanded ? '收起指令' : '查看指令'}</span>
+                                  </button>
+                                )}
 
                                 <button
                                   type="button"
@@ -1088,7 +1177,14 @@ export function GoalSkillDrawer({
                                 </button>
                               </div>
 
-                              {skill.needs_condense && !isEditing && (
+                              {skill.is_bundle ? (
+                                <span
+                                  className="shrink-0 whitespace-nowrap font-[family-name:var(--font-mono)] text-[10.5px] tabular-nums"
+                                  style={{ color: 'var(--text-muted)' }}
+                                >
+                                  整包 {formatCompactCharCount(skill.total_package_chars || skill.char_count)}
+                                </span>
+                              ) : skill.needs_condense && !isEditing ? (
                                 <button
                                   type="button"
                                   disabled={isAnyBusy}
@@ -1110,13 +1206,22 @@ export function GoalSkillDrawer({
                                   )}
                                   <span>超 2000 字 · AI 浓缩省流</span>
                                 </button>
-                              )}
+                              ) : null}
                             </div>
 
                             {renderOfflineCondenseBanner(skill.id)}
 
-                            {/* 展开的纯文本指令预览 */}
-                            {isExpanded && !isEditing && (
+                            {/* 完整包展开只读资料浏览器 */}
+                            {skill.is_bundle && isBrowsingBundle && !isEditing && (
+                              <SkillPackageBrowser
+                                skillId={skill.id}
+                                skillName={skill.name}
+                                fallbackTotalChars={skill.total_package_chars}
+                              />
+                            )}
+
+                            {/* 单文本展开的纯文本指令预览 */}
+                            {!skill.is_bundle && isExpanded && !isEditing && (
                               <pre
                                 data-selectable="true"
                                 className="m-0 mt-2.5 max-h-[180px] overflow-y-auto whitespace-pre-wrap break-words p-2.5 text-[11.5px] leading-relaxed"
@@ -1254,6 +1359,8 @@ export function GoalSkillDrawer({
                       const isMutating = mutatingSkillId === skill.id;
                       const isCondensing = condensingSkillId === skill.id;
                       const isExpanded = expandedSkillId === skill.id;
+                      const bundleKey = `library-${skill.id}`;
+                      const isBrowsingBundle = browsingBundleKey === bundleKey;
 
                       const boundGoalNames = skill.bound_goal_ids
                         .map((id) => goalTitleMap.get(id))
@@ -1280,7 +1387,7 @@ export function GoalSkillDrawer({
                                   {skill.name}
                                 </h4>
                                 <span
-                                  className="rounded-full px-2 py-0.5 text-[10.5px]"
+                                  className="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px]"
                                   style={{
                                     backgroundColor: 'var(--bg-surface-subtle)',
                                     color: 'var(--text-secondary)',
@@ -1288,26 +1395,45 @@ export function GoalSkillDrawer({
                                 >
                                   {getSkillSourceLabel(skill.source_type)}
                                 </span>
-                                <span
-                                  className="font-[family-name:var(--font-mono)] text-[10.5px] tabular-nums"
-                                  style={{
-                                    color: skill.needs_condense
-                                      ? 'var(--status-off)'
-                                      : 'var(--text-muted)',
-                                  }}
-                                >
-                                  {skill.char_count} 字
-                                </span>
-                                {skill.needs_condense && (
+                                {skill.is_bundle ? (
                                   <span
-                                    className="rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+                                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
                                     style={{
-                                      backgroundColor: 'var(--status-off-soft)',
-                                      color: 'var(--status-off)',
+                                      backgroundColor: 'var(--accent-soft)',
+                                      border: '1px solid var(--accent-border)',
+                                      color: 'var(--accent)',
                                     }}
+                                    title={`整包共 ${skill.total_package_chars || skill.char_count} 字`}
                                   >
-                                    可浓缩
+                                    <Package className="h-3 w-3 shrink-0" strokeWidth={2} />
+                                    <span>
+                                      完整包 · {skill.reference_count} 份参考 · {skill.command_count} 命令
+                                    </span>
                                   </span>
+                                ) : (
+                                  <>
+                                    <span
+                                      className="font-[family-name:var(--font-mono)] text-[10.5px] tabular-nums"
+                                      style={{
+                                        color: skill.needs_condense
+                                          ? 'var(--status-off)'
+                                          : 'var(--text-muted)',
+                                      }}
+                                    >
+                                      {skill.char_count} 字
+                                    </span>
+                                    {skill.needs_condense && (
+                                      <span
+                                        className="shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+                                        style={{
+                                          backgroundColor: 'var(--status-off-soft)',
+                                          color: 'var(--status-off)',
+                                        }}
+                                      >
+                                        可浓缩
+                                      </span>
+                                    )}
+                                  </>
                                 )}
                               </div>
 
@@ -1391,29 +1517,60 @@ export function GoalSkillDrawer({
                             )}
                           </div>
 
-                          {/* 卡片底部次操作行：预览 / 编辑 / 浓缩 / 删除 */}
+                          {/* 卡片底部次操作行：查看资料包或预览 / 编辑 / 浓缩 / 删除 */}
                           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExpandedSkillId((prev) =>
-                                    prev === skill.id ? null : skill.id,
-                                  )
-                                }
-                                className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap px-2 py-1 text-[11px] font-medium transition-colors hover:bg-[var(--bg-hover)]"
-                                style={{
-                                  borderRadius: 'var(--radius-xs)',
-                                  color: 'var(--text-secondary)',
-                                }}
-                              >
-                                {isExpanded ? (
-                                  <ChevronUp className="h-3 w-3 shrink-0" />
-                                ) : (
-                                  <ChevronDown className="h-3 w-3 shrink-0" />
-                                )}
-                                <span>{isExpanded ? '收起正文' : '预览'}</span>
-                              </button>
+                              {skill.is_bundle ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditState(null);
+                                    setBrowsingBundleKey((prev) =>
+                                      prev === bundleKey ? null : bundleKey,
+                                    );
+                                  }}
+                                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap px-2.5 py-1 text-[11px] font-semibold transition-colors hover:bg-[var(--bg-hover)]"
+                                  style={{
+                                    borderRadius: 'var(--radius-xs)',
+                                    backgroundColor: isBrowsingBundle
+                                      ? 'var(--accent-soft)'
+                                      : 'var(--bg-surface-subtle)',
+                                    border: `1px solid ${isBrowsingBundle ? 'var(--accent-border)' : 'var(--border-subtle)'}`,
+                                    color: isBrowsingBundle
+                                      ? 'var(--accent)'
+                                      : 'var(--text-primary)',
+                                  }}
+                                >
+                                  <FolderOpen className="h-3 w-3 shrink-0" strokeWidth={2} />
+                                  <span>{isBrowsingBundle ? '收起资料包' : '查看资料包'}</span>
+                                  {isBrowsingBundle ? (
+                                    <ChevronUp className="h-3 w-3 shrink-0" />
+                                  ) : (
+                                    <ChevronDown className="h-3 w-3 shrink-0" />
+                                  )}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedSkillId((prev) =>
+                                      prev === skill.id ? null : skill.id,
+                                    )
+                                  }
+                                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap px-2 py-1 text-[11px] font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                                  style={{
+                                    borderRadius: 'var(--radius-xs)',
+                                    color: 'var(--text-secondary)',
+                                  }}
+                                >
+                                  {isExpanded ? (
+                                    <ChevronUp className="h-3 w-3 shrink-0" />
+                                  ) : (
+                                    <ChevronDown className="h-3 w-3 shrink-0" />
+                                  )}
+                                  <span>{isExpanded ? '收起正文' : '预览'}</span>
+                                </button>
+                              )}
 
                               <button
                                 type="button"
@@ -1433,7 +1590,7 @@ export function GoalSkillDrawer({
                                 <span>{isEditing ? '收起编辑' : '编辑'}</span>
                               </button>
 
-                              {skill.needs_condense && !isEditing && (
+                              {!skill.is_bundle && skill.needs_condense && !isEditing && (
                                 <button
                                   type="button"
                                   disabled={isAnyBusy}
@@ -1492,7 +1649,8 @@ export function GoalSkillDrawer({
                               }}
                             >
                               <span className="leading-snug">
-                                确定永久删除「<strong>{skill.name}</strong>」？将同步从全部目标解绑。
+                                确定永久删除「<strong>{skill.name}</strong>」？将同步从全部目标解绑
+                                {skill.is_bundle ? '并清理本机资料包文件' : ''}。
                               </span>
                               <div className="flex shrink-0 items-center gap-1.5">
                                 <button
@@ -1526,8 +1684,17 @@ export function GoalSkillDrawer({
                             </div>
                           )}
 
-                          {/* 展开的正文只读预览 */}
-                          {isExpanded && !isEditing && (
+                          {/* 完整包展开只读资料浏览器 */}
+                          {skill.is_bundle && isBrowsingBundle && !isEditing && (
+                            <SkillPackageBrowser
+                              skillId={skill.id}
+                              skillName={skill.name}
+                              fallbackTotalChars={skill.total_package_chars}
+                            />
+                          )}
+
+                          {/* 单文本展开的正文只读预览 */}
+                          {!skill.is_bundle && isExpanded && !isEditing && (
                             <pre
                               data-selectable="true"
                               className="m-0 mt-2.5 max-h-[180px] overflow-y-auto whitespace-pre-wrap break-words p-2.5 text-[11.5px] leading-relaxed"

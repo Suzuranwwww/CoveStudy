@@ -16,6 +16,7 @@ import re
 import time
 from collections.abc import Callable
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -136,6 +137,23 @@ SKILL_DRAFT_NAME_MAX = 60
 SKILL_DRAFT_DESC_MAX = 200
 SKILL_DRAFT_INSTRUCTIONS_MAX = 1500
 SKILL_CONDENSE_INPUT_MAX = 20000
+
+# V2.1 · T4.1a Skill 2.0 完整技能包：主纲注入上限、双轨按需翻书与工具回调阈值
+BUNDLE_ROOT_INJECT_MAX_CHARS = 8000  # 完整包主纲 SKILL.md 注入上限
+BUNDLE_REF_CATALOG_MAX_ITEMS = 40  # 注入给模型的参考文件清单条数上限
+CHAT_REF_PRELOAD_MAX_CHARS = 14000  # 轨道 A：chat 预加载参考正文总预算
+SKILL_REF_PRELOAD_MAX_CHARS = 6000  # 轨道 A：其余端点预加载参考正文总预算
+SKILL_REF_TOOL_MAX_CHARS = 12000  # 轨道 B：单次工具返回正文上限
+SKILL_REF_PICK_LIMIT = 2  # 轨道 A：最多注入的参考文档份数
+BUNDLE_CHAT_MAX_HISTORY_ITEMS = 8  # 完整包伴学历史窗口（条）
+BUNDLE_CHAT_MAX_HISTORY_CHARS = 1800  # 完整包伴学单条历史上限
+BUNDLE_CHAT_MAX_MESSAGE_CHARS = 4000  # 完整包伴学当前提问上限
+BUNDLE_CHAT_MAX_TOKENS = 2200  # 完整包伴学输出额度
+CHAT_TOOL_MAX_ROUNDS = 2  # 轨道 B：最多自动工具回调轮次
+READ_SKILL_REFERENCE_TOOL = "read_skill_reference"
+_REF_MATCH_QUERY_MAX_CHARS = 400
+_REF_MAX_QUERY_HISTORY_LINES = 2
+_REF_CJK_GRAM_RE = re.compile(r"[\u4e00-\u9fff]+")
 
 # 数值钳位边界
 PLAN_MIN_EST_MINS = 5
@@ -271,12 +289,17 @@ def _read_attr(obj: Any, key: str, default: Any = None) -> Any:
     return getattr(obj, key, default)
 
 
-def _extract_message_text(response: Any) -> str:
-    """从补全响应中安全提取文本正文（兼容字符串与分块内容列表）。"""
+def _first_message(response: Any) -> Any:
+    """取出首条候选结果的消息对象（兼容属性 / 字典访问）。"""
     choices = _read_attr(response, "choices") or []
     if not choices:
-        return ""
-    message = _read_attr(choices[0], "message")
+        return None
+    return _read_attr(choices[0], "message")
+
+
+def _extract_message_text(response: Any) -> str:
+    """从补全响应中安全提取文本正文（兼容字符串与分块内容列表）。"""
+    message = _first_message(response)
     if message is None:
         return ""
     content = _read_attr(message, "content")
@@ -388,9 +411,13 @@ def _build_extra_body(effort: str, *, explicit: bool, base_url: str, model: str)
     return None
 
 
-def _effort_limits(feature: str, effort: str) -> tuple[int, float]:
+def _effort_limits(
+    feature: str,
+    effort: str,
+    max_tokens_override: int | None = None,
+) -> tuple[int, float]:
     """按有效思考档位动态放宽 `(max_tokens, timeout)`，防思考链吃光正文额度。"""
-    base_max = FEATURE_MAX_TOKENS[feature]
+    base_max = max_tokens_override or FEATURE_MAX_TOKENS[feature]
     if effort == "none":
         return base_max, EFFORT_TIMEOUTS["none"]
     if effort == "low":
@@ -402,9 +429,13 @@ def _effort_limits(feature: str, effort: str) -> tuple[int, float]:
     return base_max, EFFORT_TIMEOUTS["none"]
 
 
-def _resolve_completion_limits(feature: str, model: str) -> tuple[int, float]:
+def _resolve_completion_limits(
+    feature: str,
+    model: str,
+    max_tokens_override: int | None = None,
+) -> tuple[int, float]:
     """按模型类型确定 `(max_tokens, timeout)`：非思考模型严守原封顶，推理模型自动给足思考余量。"""
-    base_max = FEATURE_MAX_TOKENS[feature]
+    base_max = max_tokens_override or FEATURE_MAX_TOKENS[feature]
     if not _is_reasoning_model(model):
         return base_max, AI_TIMEOUT_SECONDS
     reasoning_max = min(max(base_max * 4, 2400), 4096)
@@ -476,10 +507,11 @@ def _invoke_completion(
     temperature: float,
     timeout: float = AI_TIMEOUT_SECONDS,
     extra_body: dict[str, Any] | None = None,
+    tools: list[dict[str, Any]] | None = None,
 ) -> Any:
     """发起一次对话补全请求（支持纯文本与 OpenAI 兼容多模态消息；独立封装便于单测 Mock）。
 
-    `extra_body` 仅在非空时才拼进请求参数，确保旧单测的 6 参数 monkeypatch 100% 兼容。
+    `extra_body` / `tools` 仅在非空时才拼进请求参数，确保旧单测的 6 参数 monkeypatch 100% 兼容。
     """
     kwargs: dict[str, Any] = {
         "model": model,
@@ -490,6 +522,9 @@ def _invoke_completion(
     }
     if extra_body:
         kwargs["extra_body"] = extra_body
+    if tools:
+        kwargs["tools"] = tools
+        kwargs["tool_choice"] = "auto"
     return client.chat.completions.create(**kwargs)
 
 
@@ -510,14 +545,15 @@ def _execute_completion(
     has_image: bool = False,
     extra_body: dict[str, Any] | None = None,
     effort: str = "auto",
+    max_tokens_override: int | None = None,
 ) -> tuple[str, int, int, int, int]:
     """执行带超时与推理截断自恢复的模型调用，返回 `(raw_text, prompt_t, completion_t, total_t, latency_ms)`。"""
     model = profile["model"]
     base_url = str(profile.get("base_url") or "")
     if extra_body:
-        max_tokens, timeout_secs = _effort_limits(feature, effort)
+        max_tokens, timeout_secs = _effort_limits(feature, effort, max_tokens_override)
     else:
-        max_tokens, timeout_secs = _resolve_completion_limits(feature, model)
+        max_tokens, timeout_secs = _resolve_completion_limits(feature, model, max_tokens_override)
     client = OpenAI(
         api_key=profile["api_key"] or "local-no-key",
         base_url=base_url,
@@ -626,6 +662,7 @@ def _call_text_llm(
     has_image: bool = False,
     extra_body: dict[str, Any] | None = None,
     effort: str = "auto",
+    max_tokens_override: int | None = None,
 ) -> dict[str, Any]:
     """统一文本/多模态调用包装器：严格控费、自适应超时、自动记心跳与 Token。"""
     raw_text, prompt_tokens, completion_tokens, total_tokens, latency_ms = _execute_completion(
@@ -636,6 +673,7 @@ def _call_text_llm(
         has_image=has_image,
         extra_body=extra_body,
         effort=effort,
+        max_tokens_override=max_tokens_override,
     )
     _safe_log(
         feature=feature,
@@ -758,51 +796,306 @@ def _resolve_goal_id(
     return None
 
 
-def _build_goal_skills_prompt(goal_id: int | None) -> tuple[str, list[str]]:
-    """构建目标专属 Skill 紧凑中文注入块（最多 2 条，单条正文硬截断 <= 1800 字）。
+_SLASH_COMMAND_RE = re.compile(r"^/([a-zA-Z0-9_-]+)(?:\s+([\s\S]*))?$")
+_REF_STOP_GRAMS = frozenset(
+    {
+        "这个",
+        "那个",
+        "什么",
+        "怎么",
+        "如何",
+        "可以",
+        "请问",
+        "帮我",
+        "一下",
+        "我们",
+        "你们",
+        "他们",
+        "现在",
+        "还是",
+        "就是",
+        "但是",
+        "然后",
+        "因为",
+        "所以",
+        "如果",
+        "已经",
+        "一些",
+        "有点",
+        "应该",
+    }
+)
 
-    未绑定目标、目标不存在或目标下无激活 Skill 时静默返回 `("", [])`，确保零串味、零报错。
-    """
+
+def _active_skills(goal_id: int | None) -> list[dict[str, Any]]:
+    """取目标下激活态 Skill（最多 `MAX_ACTIVE_SKILLS_PER_GOAL` 条），已附带完整包透明字段。"""
     if goal_id is None:
-        return "", []
+        return []
     try:
         bindings = skill_service.list_goal_skills(goal_id)
     except LookupError:
-        return "", []
+        return []
 
-    active_items: list[dict[str, Any]] = []
+    active: list[dict[str, Any]] = []
     for item in bindings:
         if not item.get("enabled"):
             continue
         skill = item.get("skill")
         if not isinstance(skill, dict):
             continue
-        if not str(skill.get("instructions") or "").strip():
+        if not skill.get("is_bundle") and not str(skill.get("instructions") or "").strip():
             continue
-        active_items.append(skill)
-        if len(active_items) >= db_manager.MAX_ACTIVE_SKILLS_PER_GOAL:
+        active.append(skill)
+        if len(active) >= db_manager.MAX_ACTIVE_SKILLS_PER_GOAL:
             break
+    return active
 
-    if not active_items:
-        return "", []
+
+def _load_bundle_package(skill: dict[str, Any]) -> dict[str, Any] | None:
+    """读取激活完整包的主纲与文件索引；非完整包、目录缺失或清单损坏时静默回落 None。"""
+    if not skill.get("is_bundle"):
+        return None
+    try:
+        return skill_service.load_skill_package_index(int(skill.get("id") or 0))
+    except (LookupError, ValueError, OSError):
+        return None
+
+
+def _reference_query_features(query_text: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """把用户文本切成中文 2~3 字组合与英文/数字词，作为参考文档路由打分特征。"""
+    text = str(query_text or "")[:_REF_MATCH_QUERY_MAX_CHARS].lower()
+    grams: set[str] = set()
+    for size in (2, 3):
+        for index in range(max(len(text) - size + 1, 0)):
+            gram = text[index : index + size]
+            if not _REF_CJK_GRAM_RE.fullmatch(gram):
+                continue
+            if size == 2 and gram in _REF_STOP_GRAMS:
+                continue
+            grams.add(gram)
+    words = set(re.findall(r"[a-z0-9_]{2,}", text))
+    return tuple(sorted(grams)), tuple(sorted(words))
+
+
+def _score_reference(
+    reference: dict[str, Any],
+    grams: tuple[str, ...],
+    words: tuple[str, ...],
+    preferred: set[str],
+) -> int:
+    """单份参考文档相关度打分：命中命令必读 → 路由 hint → 标题 → 文件名 → 关键词。"""
+    path = str(reference.get("path") or "").lower()
+    # 只用文件名主干参与匹配，避免 `references/` 公共目录名带来的假命中
+    stem = Path(path).stem
+    title = str(reference.get("title") or "").lower()
+    hint = str(reference.get("hint") or "").lower()
+    score = 12 if path in preferred else 0
+    for word in words:
+        if word in hint:
+            score += 3
+        if word in title:
+            score += 2
+        if word in stem:
+            score += 2
+    hits = 0
+    for gram in grams:
+        if gram in hint:
+            hits += 2
+        elif gram in title or gram in stem:
+            hits += 1
+        if hits >= 6:
+            break
+    return score + hits
+
+
+def _pick_references(
+    package: dict[str, Any],
+    grams: tuple[str, ...],
+    words: tuple[str, ...],
+    preferred: set[str],
+    limit: int = SKILL_REF_PICK_LIMIT,
+) -> list[dict[str, Any]]:
+    """按得分挑选 Top 1~2 份参考文档；未命中任何具体子模块时返回空列表（0 浪费 Token）。"""
+    scored: list[tuple[int, str, dict[str, Any]]] = []
+    for reference in package.get("references") or []:
+        score = _score_reference(reference, grams, words, preferred)
+        if score > 0:
+            scored.append((score, str(reference.get("path") or ""), reference))
+    if not scored:
+        return []
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    return [item[2] for item in scored[: max(limit, 1)]]
+
+
+def _build_skill_injection(
+    goal_id: int | None,
+    *,
+    query_text: str = "",
+    history_lines: list[str] | None = None,
+    active_command: str | None = None,
+    command_args: str = "",
+    max_ref_chars: int = SKILL_REF_PRELOAD_MAX_CHARS,
+) -> dict[str, Any]:
+    """构建目标专属 Skill 注入块（含完整包主纲、参考目录、斜杠命令与轨道 A 预加载）。
+
+    返回值同时携带本次预加载的参考路径、命中的命令与展开后的用户意图，
+    供 `chat()` 做透明回传与轨道 B 工具回调，其他端点只需消费 `block` / `names`。
+    """
+    result: dict[str, Any] = {
+        "block": "",
+        "names": [],
+        "bundle_skills": [],
+        "used_references": [],
+        "active_command": "",
+        "expanded_message": "",
+        "has_bundle": False,
+    }
+    active = _active_skills(goal_id)
+    if not active:
+        return result
+
+    packages = {int(skill.get("id") or 0): _load_bundle_package(skill) for skill in active}
+
+    # 斜杠命令：命中当前目标激活完整包声明的命令时展开模板并锁定必读参考
+    command_name = str(active_command or "").strip().lstrip("/")
+    command_owner: int | None = None
+    preferred_refs: list[str] = []
+    expanded_message = ""
+    if command_name:
+        for skill in active:
+            skill_id = int(skill.get("id") or 0)
+            package = packages.get(skill_id)
+            if not package:
+                continue
+            for command in package.get("commands") or []:
+                if str(command.get("name") or "") != command_name:
+                    continue
+                command_owner = skill_id
+                preferred_refs = [str(item) for item in command.get("preferred_references") or []]
+                template = str(command.get("template") or "").strip()
+                arguments = str(command_args or "").strip()
+                fill = arguments or "（用户未附具体参数，请按命令规范引导启动）"
+                if template and "$ARGUMENTS" in template:
+                    expanded_message = template.replace("$ARGUMENTS", fill)
+                elif template:
+                    expanded_message = template + (f"\n\n用户补充：{arguments}" if arguments else "")
+                break
+            if command_owner is not None:
+                break
+
+    grams, words = _reference_query_features(
+        " ".join([str(query_text or "")] + list(history_lines or []))
+    )
 
     lines = [
         "【当前目标专属 Skill 指令（专 Skill 专办）】",
         "严禁违背学习辅助本质与输出格式要求，须按以下专属技能方法论、思路与规范回答：",
     ]
-    active_names: list[str] = []
-    for idx, skill in enumerate(active_items, start=1):
-        name = _truncate(str(skill.get("name") or ""), SKILL_DRAFT_NAME_MAX) or f"专属技能{idx}"
+    names: list[str] = []
+    bundles: list[dict[str, Any]] = []
+    used: list[str] = []
+    budget_left = max(max_ref_chars, 0)
+
+    for index, skill in enumerate(active, start=1):
+        skill_id = int(skill.get("id") or 0)
+        package = packages.get(skill_id)
+        name = _truncate(str(skill.get("name") or ""), SKILL_DRAFT_NAME_MAX) or f"专属技能{index}"
         desc = _truncate(str(skill.get("description") or ""), SKILL_DRAFT_DESC_MAX)
-        instructions = _clean_multiline(str(skill.get("instructions") or ""), SKILL_INJECT_MAX_CHARS)
-        active_names.append(name)
-        header = f"### 技能 {idx}：{name}"
+        names.append(name)
+        header = f"### 技能 {index}：{name}"
         if desc:
             header += f"（适用场景：{desc}）"
         lines.append(header)
-        lines.append(instructions)
 
-    return "\n".join(lines), active_names
+        if package is None:
+            lines.append(
+                _clean_multiline(str(skill.get("instructions") or ""), SKILL_INJECT_MAX_CHARS)
+            )
+            continue
+
+        lines.append(
+            _clean_multiline(str(package.get("root_markdown") or ""), BUNDLE_ROOT_INJECT_MAX_CHARS)
+        )
+        references = [dict(item) for item in package.get("references") or []]
+        if references:
+            lines.append("")
+            lines.append(f"【技能内知识库参考文件清单（共 {len(references)} 份）】")
+            for reference in references[:BUNDLE_REF_CATALOG_MAX_ITEMS]:
+                title = _truncate(str(reference.get("title") or ""), 40)
+                hint = _truncate(str(reference.get("hint") or ""), 80)
+                suffix = f" | {hint}" if hint else ""
+                lines.append(f"- {reference.get('path')} | {title}{suffix}")
+        commands = [dict(item) for item in package.get("commands") or []]
+        if commands:
+            lines.append("")
+            lines.append("【可用斜杠模式（用户输入 /命令名 即切换答题规范）】")
+            for command in commands:
+                lines.append(
+                    f"- /{command.get('name')} "
+                    f"{_truncate(str(command.get('description') or ''), 60)}"
+                )
+
+        bundles.append(
+            {"skill_id": skill_id, "name": name, "references": references, "commands": commands}
+        )
+
+        picks = _pick_references(
+            package,
+            grams,
+            words,
+            set(preferred_refs) if command_owner == skill_id else set(),
+        )
+        if picks and budget_left > 200:
+            lines.append("")
+            lines.append("【本次按需预加载的参考文档正文】")
+            for reference in picks:
+                path = str(reference.get("path") or "")
+                try:
+                    payload = skill_service.read_skill_package_file(skill_id, path)
+                except (LookupError, ValueError):
+                    continue
+                content = str(payload.get("content") or "")
+                remaining = budget_left
+                if remaining <= 200 or not content:
+                    break
+                chunk = content[:remaining]
+                lines.append(f"--- {path}（{payload.get('title') or path}）---")
+                lines.append(chunk)
+                budget_left -= len(chunk)
+                used.append(path)
+
+    result.update(
+        {
+            "block": "\n".join(lines),
+            "names": names,
+            "bundle_skills": bundles,
+            "used_references": used,
+            "has_bundle": bool(bundles),
+            "active_command": command_name if command_owner is not None else "",
+            "expanded_message": expanded_message if command_owner is not None else "",
+        }
+    )
+    return result
+
+
+def _build_goal_skills_prompt(
+    goal_id: int | None,
+    query_text: str = "",
+    active_command: str | None = None,
+    max_ref_chars: int = SKILL_REF_PRELOAD_MAX_CHARS,
+) -> tuple[str, list[str]]:
+    """构建目标专属 Skill 紧凑中文注入块，返回 `(注入块, 激活技能名列表)`。
+
+    未绑定目标、目标不存在或目标下无激活 Skill 时静默返回 `("", [])`，确保零串味、零报错；
+    旧单文本 Skill 维持 1800 字上限，完整包 Skill（`is_bundle=True`）注入完整主纲与参考目录。
+    """
+    injection = _build_skill_injection(
+        goal_id,
+        query_text=query_text,
+        active_command=active_command,
+        max_ref_chars=max_ref_chars,
+    )
+    return injection["block"], injection["names"]
 
 
 def _append_skill_prompt(base_prompt: str, skill_block: str) -> str:
@@ -1124,7 +1417,10 @@ _CHAT_BASE_SYSTEM_PROMPT = (
 )
 
 
-def _build_chat_context(goal_id: int | None) -> tuple[str, str]:
+def _build_chat_context(
+    goal_id: int | None,
+    injection: dict[str, Any] | None = None,
+) -> tuple[str, str]:
     """构建伴学系统提示词与透明 `context_used` 说明；绑定目标不存在时抛 404。"""
     if goal_id is None:
         return _CHAT_BASE_SYSTEM_PROMPT, UNBOUND_CHAT_CONTEXT
@@ -1159,45 +1455,380 @@ def _build_chat_context(goal_id: int | None) -> tuple[str, str]:
     cards_part = f"注入最近 {len(cards)} 条认知卡" if cards else "暂无历史认知卡"
     context_used = f"已绑定目标「{title}」{stage_part} · {cards_part}"
 
-    # 专 Skill 专办：仅注入当前目标下激活态 Skill（最多 2 条，单条 <= 1800 字）
-    skill_block, active_skill_names = _build_goal_skills_prompt(goal_id)
-    if skill_block:
+    # 专 Skill 专办：仅注入当前目标下激活态 Skill（单文本 <= 1800 字，完整包注入全量主纲 + 参考目录）
+    payload = injection if injection is not None else _build_skill_injection(goal_id)
+    if payload["block"]:
         context_lines.append("")
-        context_lines.append(skill_block)
-        context_used += f" · 已启用 Skill：{'、'.join(active_skill_names)}"
+        context_lines.append(payload["block"])
+        context_used += f" · 已启用 Skill：{'、'.join(payload['names'])}"
 
     return "\n".join(context_lines), context_used
 
 
-def chat(payload: AiChatIn) -> dict[str, Any]:
-    """上下文伴学答疑：硬裁剪历史 ≤ 6 条且单条 ≤ 600 字，绑定目标仅注入 ≤ 3 条认知卡（每条 ≤ 120 字）。
+def _build_reference_tools(bundles: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """为 `chat()` 挂载只读工具 `read_skill_reference`（仅当存在带参考文档的完整包）。"""
+    available = [bundle for bundle in bundles if bundle.get("references")]
+    if not available:
+        return []
 
-    T3.2a 起支持贴边伴学条 `Ctrl+V` 截图直问（可选单图 `image_data_url`）与五档思考强度；
-    两者都不传时行为与旧版 100% 一致（纯文本、`auto` 档位零干预）。
+    catalog: list[str] = []
+    for bundle in available[:2]:
+        for reference in (bundle.get("references") or [])[:BUNDLE_REF_CATALOG_MAX_ITEMS]:
+            catalog.append(f"skill_id={bundle['skill_id']} path={reference.get('path')}")
+    listing = "；".join(catalog)
+    if len(listing) > 1600:
+        listing = f"{listing[:1600]}…"
+    description = (
+        "只读查阅当前目标已激活技能包内的参考文档全文。当需要具体考点细节、公式、"
+        "评分细则或答题模板时调用，每次取一份，可按需多次调用。可选文件："
+        f"{listing}"
+    )
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": READ_SKILL_REFERENCE_TOOL,
+                "description": description,
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "path": {
+                            "type": "string",
+                            "description": "技能包内相对路径，例如 references/xingce.md",
+                        },
+                        "skill_id": {
+                            "type": "integer",
+                            "description": "可选技能 id；缺省时自动匹配含该路径的激活技能",
+                        },
+                    },
+                    "required": ["path"],
+                },
+            },
+        }
+    ]
+
+
+def _assistant_tool_call_message(message: Any, tool_calls: list[Any]) -> dict[str, Any]:
+    """把模型返回的 tool_calls 还原成可回传的 assistant 消息。"""
+    content = _read_attr(message, "content")
+    payload: list[dict[str, Any]] = []
+    for call in tool_calls:
+        function = _read_attr(call, "function")
+        payload.append(
+            {
+                "id": str(_read_attr(call, "id", "") or ""),
+                "type": "function",
+                "function": {
+                    "name": str(_read_attr(function, "name", "") or ""),
+                    "arguments": str(_read_attr(function, "arguments", "") or ""),
+                },
+            }
+        )
+    return {
+        "role": "assistant",
+        "content": content if isinstance(content, str) else "",
+        "tool_calls": payload,
+    }
+
+
+def _is_tools_rejected(exc: BaseException) -> bool:
+    """判断异常是否为上游不支持 `tools` / function calling。"""
+    status = getattr(exc, "status_code", None)
+    if status in (400, 422, 501):
+        return True
+    message = str(exc).lower()
+    return ("tool" in message or "function" in message) and any(
+        token in message for token in ("not support", "unsupported", "不支持", "无法", "invalid")
+    )
+
+
+def _invoke_chat_with_degrade(
+    *,
+    client: Any,
+    model: str,
+    messages: list[dict[str, Any]],
+    max_tokens: int,
+    temperature: float,
+    timeout: float,
+    extra_body: dict[str, Any] | None,
+    tools: list[dict[str, Any]] | None,
+) -> Any:
+    """单次补全；上游拒绝 `tools` / `extra_body` 时静默剥离后重试，绝不向用户抛错。"""
+    variants: list[tuple[dict[str, Any] | None, list[dict[str, Any]] | None]] = [(extra_body, tools)]
+    if tools:
+        variants.append((extra_body, None))
+    if extra_body:
+        variants.append((None, None))
+
+    for index, (body, tool_payload) in enumerate(variants):
+        try:
+            return _invoke_completion(
+                client=client,
+                model=model,
+                messages=messages,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                timeout=timeout,
+                extra_body=body,
+                tools=tool_payload,
+            )
+        except Exception as exc:  # noqa: BLE001 - 仅用于判断是否需要降级剥离
+            if index == len(variants) - 1:
+                raise
+            if not (_is_tools_rejected(exc) or _is_extra_body_rejected(exc)):
+                raise
+            logger.info("上游拒绝本轮扩展参数（tools=%s, extra_body=%s），剥离后静默重试", bool(tool_payload), bool(body))
+    raise AiServiceError(502, EMPTY_RESPONSE_DETAIL, "empty_response")  # pragma: no cover - 理论不可达
+
+
+def _execute_read_skill_reference(
+    arguments_json: str,
+    bundles: list[dict[str, Any]],
+) -> tuple[str, str]:
+    """执行只读翻书工具：白名单校验后返回参考全文（单次 <= 12000 字）。"""
+    raw_arguments = str(arguments_json or "").strip()
+    try:
+        arguments = json.loads(raw_arguments) if raw_arguments else {}
+    except (json.JSONDecodeError, ValueError):
+        return '错误：工具参数不是合法 JSON，请传 {"path": "references/xxx.md"}。', ""
+    if not isinstance(arguments, dict):
+        return "错误：工具参数必须是 JSON 对象，例如 {\"path\": \"references/xxx.md\"}。", ""
+
+    try:
+        safe_path = skill_service.normalize_rel_path(str(arguments.get("path") or ""))
+    except ValueError as exc:
+        return f"错误：{exc}", ""
+
+    candidates = [bundle for bundle in bundles if bundle.get("references")]
+    raw_skill_id = arguments.get("skill_id")
+    if raw_skill_id not in (None, ""):
+        try:
+            target_id = int(raw_skill_id)
+        except (TypeError, ValueError):
+            return "错误：skill_id 必须是整数。", ""
+        candidates = [
+            bundle for bundle in candidates if int(bundle.get("skill_id") or 0) == target_id
+        ]
+        if not candidates:
+            return "错误：该 skill_id 不在当前目标已激活的技能包范围内。", ""
+
+    matched: dict[str, Any] | None = None
+    for bundle in candidates:
+        if any(str(item.get("path") or "") == safe_path for item in bundle.get("references") or []):
+            matched = bundle
+            break
+    if matched is None:
+        available = "、".join(
+            str(item.get("path") or "")
+            for bundle in candidates
+            for item in (bundle.get("references") or [])[:8]
+        )
+        return f"错误：参考文件「{safe_path}」不在白名单内。可查阅：{available or '（暂无可读文件）'}", ""
+
+    try:
+        payload = skill_service.read_skill_package_file(
+            int(matched.get("skill_id") or 0), safe_path
+        )
+    except (LookupError, ValueError) as exc:
+        return f"错误：{exc}", ""
+
+    content = str(payload.get("content") or "")
+    if len(content) > SKILL_REF_TOOL_MAX_CHARS:
+        content = (
+            content[:SKILL_REF_TOOL_MAX_CHARS]
+            + "\n……（该文档较长已截断，如需要请指出具体小节再查阅）"
+        )
+    title = str(payload.get("title") or "")
+    return f"【{safe_path}｜{title}】\n{content}", safe_path
+
+
+def _chat_with_reference_tools(
+    *,
+    profile: dict[str, str],
+    messages: list[dict[str, Any]],
+    max_tokens: int,
+    temperature: float,
+    extra_body: dict[str, Any] | None,
+    effort: str,
+    tools: list[dict[str, Any]],
+    bundles: list[dict[str, Any]],
+    used_paths: list[str],
+    has_image: bool,
+) -> dict[str, Any]:
+    """轨道 B：最多 2 轮自动工具回调的真 Agent 翻书循环（全程累计 Token 记一条日志）。"""
+    model = profile["model"]
+    base_url = str(profile.get("base_url") or "")
+    if extra_body:
+        call_max_tokens, timeout_secs = _effort_limits("chat", effort, max_tokens)
+    else:
+        call_max_tokens, timeout_secs = _resolve_completion_limits("chat", model, max_tokens)
+    client = OpenAI(
+        api_key=profile["api_key"] or "local-no-key",
+        base_url=base_url,
+        timeout=timeout_secs,
+        max_retries=0,
+    )
+
+    total_prompt = 0
+    total_completion = 0
+    total_tokens = 0
+    total_latency = 0
+    reply = ""
+    working = list(messages)
+
+    for round_index in range(CHAT_TOOL_MAX_ROUNDS + 1):
+        attach_tools = tools if round_index < CHAT_TOOL_MAX_ROUNDS else None
+        started = time.perf_counter()
+        try:
+            response = _invoke_chat_with_degrade(
+                client=client,
+                model=model,
+                messages=working,
+                max_tokens=call_max_tokens,
+                temperature=temperature,
+                timeout=timeout_secs,
+                extra_body=extra_body,
+                tools=attach_tools,
+            )
+        except Exception as exc:  # noqa: BLE001 - 统一翻译成通俗中文业务异常
+            elapsed = int((time.perf_counter() - started) * 1000)
+            code = llm_service.classify_error(exc)
+            raw_status = getattr(exc, "status_code", None)
+            is_vision_rejected = has_image and (code == "bad_request" or raw_status in (400, 422))
+            log_code = "vision_unsupported" if is_vision_rejected else code
+            logger.warning("AI 调用失败（feature=chat, code=%s）：%s", log_code, exc)
+            _safe_log(
+                feature="chat",
+                model=model,
+                prompt_tokens=total_prompt,
+                completion_tokens=total_completion,
+                latency_ms=total_latency + elapsed,
+                ok=False,
+                error_code=log_code,
+            )
+            if is_vision_rejected:
+                raise AiServiceError(400, VISION_UNSUPPORTED_DETAIL, "vision_unsupported") from exc
+            status_code, detail = _ERROR_HTTP_MAP.get(code, _ERROR_HTTP_MAP["unknown"])
+            raise AiServiceError(status_code, detail, code) from exc
+
+        total_latency += int((time.perf_counter() - started) * 1000)
+        prompt_tokens, completion_tokens, total_t = _extract_usage(response)
+        total_prompt += prompt_tokens
+        total_completion += completion_tokens
+        total_tokens += total_t
+
+        message = _first_message(response)
+        raw_tool_calls = _read_attr(message, "tool_calls") if message is not None else None
+        tool_calls = list(raw_tool_calls) if isinstance(raw_tool_calls, (list, tuple)) else []
+        text = _extract_message_text(response)
+        if not tool_calls or round_index >= CHAT_TOOL_MAX_ROUNDS:
+            reply = text
+            break
+
+        working.append(_assistant_tool_call_message(message, tool_calls))
+        for call_index, call in enumerate(tool_calls[:4]):
+            function = _read_attr(call, "function")
+            name = str(_read_attr(function, "name", "") or "")
+            arguments = _read_attr(function, "arguments", "") or ""
+            call_id = str(_read_attr(call, "id", "") or f"call_{round_index}_{call_index}")
+            if name != READ_SKILL_REFERENCE_TOOL:
+                working.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call_id,
+                        "content": "错误：不支持该工具，只能调用 read_skill_reference。",
+                    }
+                )
+                continue
+            content_result, used_path = _execute_read_skill_reference(str(arguments), bundles)
+            if used_path and used_path not in used_paths:
+                used_paths.append(used_path)
+            working.append({"role": "tool", "tool_call_id": call_id, "content": content_result})
+
+    if not reply:
+        logger.warning("AI 翻书轮次结束时仍未获得正文（feature=chat）")
+        _safe_log(
+            feature="chat",
+            model=model,
+            prompt_tokens=total_prompt,
+            completion_tokens=total_completion,
+            latency_ms=total_latency,
+            ok=False,
+            error_code="empty_response",
+        )
+        raise AiServiceError(502, EMPTY_RESPONSE_DETAIL, "empty_response")
+
+    _safe_log(
+        feature="chat",
+        model=model,
+        prompt_tokens=total_prompt,
+        completion_tokens=total_completion,
+        latency_ms=total_latency,
+        ok=True,
+        error_code="",
+    )
+    return {
+        "text": reply,
+        "latency_ms": total_latency,
+        "total_tokens": total_tokens,
+        "used_references": used_paths,
+    }
+
+
+def chat(payload: AiChatIn) -> dict[str, Any]:
+    """上下文伴学答疑：单文本 Skill 维持原低 Token 裁剪，完整包 Skill 自动升配并双轨按需翻书。
+
+    T3.2a 起支持贴边伴学条 `Ctrl+V` 截图直问与五档思考强度；
+    V2.1 起支持 `/斜杠命令` 自动展开、轨道 A 精准预加载与轨道 B 只读工具自主翻阅参考文档。
     """
     profile = _require_active_profile()
 
     # 复用学习舱单图校验：仅 JPEG / PNG / WebP Data URL 且 ≤ 1.5MB，非法直接 400
     attached_image = _validate_cabin_image(payload.image_data_url)
 
-    system_prompt, context_used = _build_chat_context(payload.goal_id)
+    raw_message = str(payload.message or "").strip()
+    command_match = _SLASH_COMMAND_RE.match(raw_message)
+    requested_command = command_match.group(1) if command_match else ""
+    command_args = (command_match.group(2) or "").strip() if command_match else ""
+    history_lines = [
+        str(item.content or "")
+        for item in payload.history
+        if str(item.content or "").strip()
+    ][-_REF_MAX_QUERY_HISTORY_LINES:]
 
-    # 仅保留非空历史的最近 6 条（3 轮），且单条硬截断 <= 600 字
+    injection = _build_skill_injection(
+        payload.goal_id,
+        query_text=raw_message,
+        history_lines=history_lines,
+        active_command=requested_command,
+        command_args=command_args,
+        max_ref_chars=CHAT_REF_PRELOAD_MAX_CHARS,
+    )
+    has_bundle = bool(injection["bundle_skills"])
+    active_command = str(injection["active_command"] or "")
+
+    system_prompt, context_used = _build_chat_context(payload.goal_id, injection)
+
+    history_items = BUNDLE_CHAT_MAX_HISTORY_ITEMS if has_bundle else CHAT_MAX_HISTORY_ITEMS
+    history_chars = BUNDLE_CHAT_MAX_HISTORY_CHARS if has_bundle else CHAT_MAX_HISTORY_CHARS
+    message_chars = BUNDLE_CHAT_MAX_MESSAGE_CHARS if has_bundle else 2000
+
+    # 完整包伴学保留更长历史，未启用完整包时严格维持旧阈值（零破坏既有单测）
     non_empty_history = [
         item for item in payload.history if str(item.content or "").strip()
     ]
-    trimmed_history = non_empty_history[-CHAT_MAX_HISTORY_ITEMS:]
+    trimmed_history = non_empty_history[-history_items:]
 
     messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
     for item in trimmed_history:
         messages.append(
             {
                 "role": item.role,
-                "content": _clean_multiline(item.content, CHAT_MAX_HISTORY_CHARS),
+                "content": _clean_multiline(item.content, history_chars),
             }
         )
 
-    user_text = _clean_multiline(payload.message, 2000)
+    user_text = _clean_multiline(injection["expanded_message"] or payload.message, message_chars)
     if attached_image:
         messages.append(
             {
@@ -1225,22 +1856,58 @@ def chat(payload: AiChatIn) -> dict[str, Any]:
         model=str(profile.get("model") or ""),
     )
 
-    result = _call_text_llm(
-        feature="chat",
-        profile=profile,
-        messages=messages,
-        temperature=0.5,
-        has_image=bool(attached_image),
-        extra_body=extra_body,
-        effort=effort,
-    )
+    tools = _build_reference_tools(injection["bundle_skills"])
+    if tools:
+        result = _chat_with_reference_tools(
+            profile=profile,
+            messages=messages,
+            max_tokens=BUNDLE_CHAT_MAX_TOKENS,
+            temperature=0.5,
+            extra_body=extra_body,
+            effort=effort,
+            tools=tools,
+            bundles=injection["bundle_skills"],
+            used_paths=list(injection["used_references"]),
+            has_image=bool(attached_image),
+        )
+    else:
+        text_result = _call_text_llm(
+            feature="chat",
+            profile=profile,
+            messages=messages,
+            temperature=0.5,
+            has_image=bool(attached_image),
+            extra_body=extra_body,
+            effort=effort,
+            max_tokens_override=BUNDLE_CHAT_MAX_TOKENS if has_bundle else None,
+        )
+        result = {
+            "text": text_result["text"],
+            "latency_ms": text_result["latency_ms"],
+            "total_tokens": text_result["total_tokens"],
+            "used_references": list(injection["used_references"]),
+        }
+
+    used_references: list[str] = []
+    for path in result["used_references"]:
+        if path and path not in used_references:
+            used_references.append(path)
+
     if attached_image:
         context_used = f"{context_used} + 附带截图"
+    if active_command:
+        context_used = f"{context_used} · 模式 /{active_command}"
+    if used_references:
+        filenames = "、".join(Path(item).name for item in used_references)
+        context_used = f"{context_used} · 已翻阅参考：{filenames}"
+
     return {
         "reply": result["text"],
         "context_used": context_used,
         "latency_ms": result["latency_ms"],
         "total_tokens": result["total_tokens"],
+        "skill_references_used": used_references,
+        "active_command": active_command,
     }
 
 
@@ -1634,8 +2301,10 @@ def cabin_ask(payload: AiCabinAskIn) -> dict[str, Any]:
     # 仅保留最多 12 格分镜索引
     cells = list(payload.cell_manifest[:CABIN_MAX_STORYBOARD_CELLS])
 
-    # 自动叠加资料关联目标的 V1.6 专属 Skill
-    skill_block, active_skill_names = _build_goal_skills_prompt(goal_id)
+    # 自动叠加资料关联目标的 V1.6 专属 Skill（含完整包按用户提问精准预加载参考文档）
+    skill_block, active_skill_names = _build_goal_skills_prompt(
+        goal_id, query_text=payload.question
+    )
     effort, effort_explicit = _resolve_effective_effort(
         feature="cabin_ask",
         requested=payload.thinking_effort,
@@ -1878,7 +2547,9 @@ def cabin_summarize_chunk(payload: AiCabinSummarizeChunkIn) -> dict[str, Any]:
     goal_title = _truncate(str(resource.get("goal_title") or ""), 60)
     resource_title = _truncate(str(resource.get("title") or ""), 80)
 
-    skill_block, active_skill_names = _build_goal_skills_prompt(goal_id)
+    skill_block, active_skill_names = _build_goal_skills_prompt(
+        goal_id, query_text=f"{resource_title} {start_sec} {end_sec}"
+    )
     # 分段提炼默认「极速关闭」思考链，根治分段糊图狂烧思考 Token
     effort, effort_explicit = _resolve_effective_effort(
         feature="cabin_summary_chunk",
@@ -1976,7 +2647,9 @@ def cabin_summarize_full(payload: AiCabinSummarizeFullIn) -> dict[str, Any]:
     goal_id = resource.get("goal_id")
     goal_title = _truncate(str(resource.get("goal_title") or ""), 60)
 
-    skill_block, active_skill_names = _build_goal_skills_prompt(goal_id)
+    skill_block, active_skill_names = _build_goal_skills_prompt(
+        goal_id, query_text=f"{resource_title} {payload.span_label}"
+    )
     # 全篇复盘：有激活 Skill 自动升档 high，否则 low（省 Token 且逻辑清晰）
     effort, effort_explicit = _resolve_effective_effort(
         feature=(
@@ -2249,7 +2922,9 @@ def live_summarize(payload: AiLiveSummarizeIn) -> dict[str, Any]:
             raise AiServiceError(404, "该学习目标不存在，可能已被删除。", "not_found")
         goal_title = _truncate(str(goal.get("title") or ""), 60)
 
-    skill_block, active_skill_names = _build_goal_skills_prompt(goal_id)
+    skill_block, active_skill_names = _build_goal_skills_prompt(
+        goal_id, query_text=f"{payload.title} {payload.extra_notes}"
+    )
     effort, effort_explicit = _resolve_effective_effort(
         feature="cabin_summary_transcript",
         requested=payload.thinking_effort,
@@ -2441,7 +3116,9 @@ def generate_flashcards(payload: AiFlashcardsGenerateIn) -> dict[str, Any]:
             raise AiServiceError(404, "该学习目标不存在，可能已被删除。", "not_found")
         goal_title = _truncate(str(goal.get("title") or ""), 60)
 
-    skill_block, active_skill_names = _build_goal_skills_prompt(payload.goal_id)
+    skill_block, active_skill_names = _build_goal_skills_prompt(
+        payload.goal_id, query_text=payload.source_text
+    )
     effort, effort_explicit = _resolve_effective_effort(
         feature="flashcards_generate",
         requested=payload.thinking_effort,

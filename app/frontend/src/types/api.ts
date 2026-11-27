@@ -618,12 +618,16 @@ export interface AiChatIn {
   thinking_effort?: ReasoningEffortLevel | null;
 }
 
-/** 目标上下文伴学答疑响应体。 */
+/** 目标上下文伴学答疑响应体（含透明上下文与完整技能包翻阅痕迹）。 */
 export interface AiChatOut {
   reply: string;
   context_used: string;
   latency_ms: number;
   total_tokens: number;
+  /** 本次回复实际预加载或 AI 自主翻阅的参考文件相对路径（去重保序） */
+  skill_references_used: string[];
+  /** 若本次消息命中 Skill 斜杠命令，返回命令名（不含前导 `/`），否则空串 */
+  active_command: string;
 }
 
 /** 自动复盘周报请求体（`POST /api/ai/weekly-review`）。 */
@@ -672,10 +676,68 @@ export interface AiWeeklyReviewOut {
 }
 
 // --------------------------------------------------------------------------------------
-// 七（续）、Phase 2 · V1.6「专 Skill 专办」技能库、目标绑定与 AI 定制/浓缩（PHASE2_SKILLS_API.md）
+// 七（续）、Phase 2 · V1.6「专 Skill 专办」与 V2.1 Agent Skill 2.0 完整技能包
 // --------------------------------------------------------------------------------------
 
-/** Skill 完整输出（`GET/POST/PUT /api/skills`），字数与浓缩提醒由后端实时计算。 */
+/** Skill 2.0 完整包内单份参考文档元信息（只读浏览与按需翻书白名单条目）。 */
+export interface SkillReferenceMetaOut {
+  path: string;
+  title: string;
+  hint: string;
+  chars: number;
+}
+
+/** 完整包斜杠命令摘要（不含前导 `/`）。 */
+export interface SkillCommandSummaryOut {
+  name: string;
+  description: string;
+}
+
+/** 完整包斜杠命令完整内容（Markdown 模板 + 关联必读参考文档）。 */
+export interface SkillCommandDetailOut extends SkillCommandSummaryOut {
+  template: string;
+  preferred_references: string[];
+}
+
+/** 多 Skill 仓库中的单个候选技能包（供前端切换预览与勾选批量安装）。 */
+export interface SkillCandidateOut {
+  subpath: string;
+  name: string;
+  description: string;
+  instructions: string;
+  raw_char_count: number;
+  truncated: boolean;
+  needs_condense: boolean;
+  is_bundle: boolean;
+  bundle_token: string;
+  reference_count: number;
+  command_count: number;
+  total_package_chars: number;
+  reference_files: SkillReferenceMetaOut[];
+  commands: SkillCommandSummaryOut[];
+  ignored_scripts: string[];
+}
+
+/** 完整技能包只读浏览索引（`GET /api/skills/{skill_id}/files`）。 */
+export interface SkillPackageFilesOut {
+  skill_id: number;
+  is_bundle: boolean;
+  root_chars: number;
+  total_chars: number;
+  references: SkillReferenceMetaOut[];
+  commands: SkillCommandDetailOut[];
+  ignored_scripts: string[];
+}
+
+/** 完整技能包单份文件正文（`GET /api/skills/{skill_id}/files/content`）。 */
+export interface SkillFileContentOut {
+  path: string;
+  title: string;
+  chars: number;
+  content: string;
+}
+
+/** Skill 完整输出（`GET/POST/PUT /api/skills`），含字数、浓缩提醒与完整包透明字段。 */
 export interface SkillOut {
   id: number;
   name: string;
@@ -688,9 +750,14 @@ export interface SkillOut {
   bound_goal_ids: number[];
   created_at: string;
   updated_at: string;
+  is_bundle: boolean;
+  reference_count: number;
+  command_count: number;
+  total_package_chars: number;
+  commands: SkillCommandSummaryOut[];
 }
 
-/** 新建 Skill 请求体（`POST /api/skills`）；传 `bind_goal_id` 时同事务一步绑定目标。 */
+/** 新建 Skill 请求体（`POST /api/skills`）；传 `bind_goal_id` 同事务绑定，`bundle_token` 落地完整包。 */
 export interface SkillCreateIn {
   name: string;
   description?: string;
@@ -698,6 +765,7 @@ export interface SkillCreateIn {
   source_type?: SkillSourceType;
   source_ref?: string;
   bind_goal_id?: number | null;
+  bundle_token?: string;
 }
 
 /** Skill 局部更新请求体（`PUT /api/skills/{skill_id}`）。 */
@@ -707,7 +775,7 @@ export interface SkillUpdateIn {
   instructions?: string | null;
 }
 
-/** 本地上传解析 / Git 拉取统一预览响应（只读不写库）。 */
+/** 本地上传解析 / Git 拉取统一预览响应（只读不写库，完整包附带参考库、命令与多技能候选）。 */
 export interface SkillPreviewOut {
   name: string;
   description: string;
@@ -717,6 +785,13 @@ export interface SkillPreviewOut {
   raw_char_count: number;
   truncated: boolean;
   needs_condense: boolean;
+  is_bundle: boolean;
+  bundle_token: string;
+  reference_files: SkillReferenceMetaOut[];
+  commands: SkillCommandSummaryOut[];
+  ignored_scripts: string[];
+  total_package_chars: number;
+  discovered_skills: SkillCandidateOut[];
 }
 
 /** 粘贴 Git 命令或 GitHub 链接拉取预览请求体（`POST /api/skills/fetch-git`）。 */
